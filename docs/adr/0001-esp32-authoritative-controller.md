@@ -1,8 +1,12 @@
 # 1. ESP32 as the authoritative controller; tablet as a thin BLE dashboard
 
-- Status: Accepted
+- Status: Accepted — **part amended by [ADR-0023](0023-dashboard-mode-tablet-or-projected.md)** (dashboard mode)
 - Date: 2026-06-19
 - Deciders: Miki
+
+> The ESP-authoritative split below stands. The dashboard device is now a setting:
+> a full Android tablet running our app (as below), or the app on the phone projected to an
+> Android Auto screen. See ADR-0023.
 
 ## Context
 The cockpit needs a brain that owns all bike logic — relay control, sensing, security,
