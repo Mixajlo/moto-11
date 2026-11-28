@@ -31,3 +31,4 @@ editing history.
 - [0020](0020-imu-security-crash-logic.md) — IMU security/crash logic: calibration, MOVED/BUMP/TIPPED, crash with a 30 s cancel window
 - 0021 — *(reserved: generic outputs OUT1–OUT4 with per-output config; next firmware session)*
 - [0022](0022-pwm-expansion-board.md) — PWM expansion board on the I²C header (PCA9685 + 4× 8 A MOSFET); mainboard capped at four relay outputs
+- [0023](0023-dashboard-mode-tablet-or-projected.md) — Dashboard mode setting: full Android tablet or projected Android Auto screen (amends 0001/0006)
