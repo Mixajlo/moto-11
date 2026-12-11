@@ -1,6 +1,8 @@
 # 19. Load manager: engine-only grips, grips → fog shed ladder, crank hold
 
-- Status: Accepted (implements the `manageLoads()` hook left by ADR-0012)
+- Status: Accepted (implements the `manageLoads()` hook left by ADR-0012). Amended by
+  [ADR-0021](0021-generic-outputs-per-output-config.md): per-output config, grips forget at
+  key-off, crank detection by START or a voltage dip.
 - Date: 2026-11-10
 - Deciders: Miki
 

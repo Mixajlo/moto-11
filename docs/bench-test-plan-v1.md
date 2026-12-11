@@ -58,8 +58,10 @@ supply's + lead, the bench twin (ESP unit #2), a few 12 V LEDs or a 12 V/5 W bul
 
 Do this on the board as it came from JLC, before fitting any module.
 
-- [ ] Look over the SMD parts: Q1, D1 (SMBJ16A, stripe = cathode toward `+12V_PROT`), Dz1, ULN2803
-      pin 1 orientation, no solder bridges on the ULN or the opto pins.
+- [ ] Look over the SMD parts JLC fitted: D1 (SMBJ16A, stripe = cathode toward `+12V_PROT`) and the
+      1206 resistors (R1–R12, R23); no solder bridges. Q1 (TO-220), Dz1 (DO-35), C1/C2, the ULN2803
+      and the PC817 are through-hole and hand-soldered later; their holes must be clear.
+- [ ] D1 in diode mode: red on GND, black on the stripe = about 0.6–0.8 V; reversed = OL.
 - [ ] Resistance `+12V_PROT` to `GND` (C1 side): climbs as C1 charges, ends above 10 kΩ. Near 0 Ω = short, stop.
 - [ ] Resistance `+5V` to `GND` and `+3V3` to `GND`: not a short.
 - [ ] J1.1 to J1.2: not a short in either meter polarity.
@@ -213,4 +215,14 @@ need the mainboard.
 
 | Date | Stage | Check | Measured | Result |
 |---|---|---|---|---|
+| 2026-12-11 | 1 | Bare mainboard: visual, D1 diode test, J1 / +12V_PROT / +5V / +3V3 not shorted, J3/J4 flux cleaned | owner: all good | `[PASS]` |
+| 2026-12-11 | 11 | Venbas current (XY 12 V) | 0.178 A idle, 0.194 A with AA + maps, 0.258 A at 9 V in (≈ 2.3 W, constant power) | `[PASS]` |
+| 2026-12-11 | 11 | Venbas is mirror only | No Play Store; shows the phone's AA apps (Waze, Spotify, Calimoto, WhatsApp) | `[PASS]` (ADR-0023 holds) |
+| 2026-12-11 | 11 | Venbas low voltage, no regulator | Stays up at 9 V once booted; resets at ~7.9 V; **boot/Bluetooth restart loop at ≤ 10 V**, one restart at 10.5 V, clean at 11 V | `[FAIL]` without regulator → buck-boost needed |
+| 2026-12-11 | 11 | Venbas fast dip 12 → 8 → 12 V | Survives a ~1 s dip (XY showed 7.7–7.8 V); resets when held slightly longer | `[FAIL]` for a real crank (1–3 s) |
+| 2026-12-11 | 11 | Venbas power-on → wireless AA maps on screen | 30–32 s | `[PASS]` (noted) |
+| 2026-12-11 | 3 | MP1584 set off-board, no load | 5.01 V at 9 V and 12 V in, 5.02 V at 14.4 V in | `[PASS]` |
+| 2026-12-11 | 3 | Buck on the board, no modules, fed via J2.1 (Q1/Dz1 not fitted yet) | 0.000 A on the XY; C1 12.0 V; +5V (C2) 5.0 V at 9 / 12 / 14.4 V in | `[PASS]` |
+| 2026-12-11 | 3 | Note: XY − first landed on J2.2 by mistake | Board GND returned via the ULN ch1 substrate diode, ~0.55 V drop, few mA; re-check ch1 in stage 7a | info |
+| 2026-12-11 | 3 | ESP socket holes before fitting sockets | 5V hole = 5.0 V; 3V3 hole ≈ 0 V (no ESP regulator yet, as expected) | `[PASS]` |
 | | | | | `[PASS]` / `[FAIL]` |

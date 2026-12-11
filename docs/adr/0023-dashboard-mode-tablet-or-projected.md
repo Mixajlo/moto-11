@@ -56,12 +56,20 @@ We will build **one Android app with a `Dashboard mode` setting** with two value
    wire W10) stays and feeds whichever display is fitted. The 12 V → USB-C PD buck is needed
    for the tablet; the Venbas screen runs on 12 V direct from its own cord, so it needs no PD buck.
    It has no battery, so a crank dip would reboot it. It is fed through a **waterproof (IP67)
-   automatic buck-boost regulator, 9–40 V in, 12 V 3 A (36 W) out**, after the master-gated feed,
-   which keeps it alive while cranking. It must be buck-boost, not a plain buck: a buck cannot hold
-   12 V out when the input sags below 12 V. No battery or UPS module (it would break fail-OFF).
-   Limits to check on the bench: a crank on a cold or weak battery can dip below the 9 V minimum,
-   so the screen may still reboot then; and the screen's draw must stay well under 3 A. With
-   ADR-0012 the box is off during a cold start, so only a restart from POWERED dips the screen.
+   automatic buck-boost regulator, 12 V 3 A (36 W) out, input minimum 8 V preferred (9 V
+   acceptable)**, after the master-gated feed, which keeps it alive while cranking. It must be
+   buck-boost, not a plain buck: a buck cannot hold 12 V out when the input sags below 12 V.
+   No battery or UPS module (it would break fail-OFF). With ADR-0012 the box is off during a cold
+   start, so only a restart from POWERED dips the screen.
+
+   *Bench-measured 2026-12-11 (bench test plan, stage 11), screen on the XY supply directly:*
+   about 2.3 W (0.18 A idle, 0.19 A with Android Auto at 12 V; 0.26 A at 9 V, constant power),
+   so 3 A is ample. Once booted it runs down to 9 V and resets at about 7.9 V. **It needs about
+   11 V to boot:** at ≤ 10 V it loops, restarting each time Bluetooth starts. It rides out a
+   dip to about 7.8 V for about 1 s, but not longer, which is shorter than a real crank (1–3 s).
+   Power-on to Android Auto maps takes 30–32 s. Each crank reboot therefore costs half a minute
+   of navigation, so the regulator is required. Repeat the dip test through the regulator once
+   it is fitted.
 
 ## Consequences
 - The display hardware becomes a swap, not a redesign: change the setting, not the code.
