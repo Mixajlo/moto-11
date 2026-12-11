@@ -91,7 +91,9 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
                 decision records, build log. Published via GitHub Pages from `/docs`
                 (`.nojekyll` → HTML served as-is, so Pages-facing docs are HTML; markdown like
                 ADRs is read on GitHub). (CC-BY-4.0)
-- `app/`      — future tablet / Android Auto app.
+- `app/`      — Android app (Kotlin, Gradle; **open `app/` itself in Android Studio**, module
+                `mobile/`). Proof of concept: Android Auto status pane (Car App Library, IOT
+                category) on **demo data** (`FakeBike`), no BLE yet. See `app/README.md`. (MIT)
 - `tools/`    — PC-side scripts that drive the ESP console (run with PlatformIO's Python,
                 which ships pyserial). `run-relay-test.ps1 [-Mode bench|bike]` = guided
                 relay/load walk-through in its own window. **Every reusable script Claude

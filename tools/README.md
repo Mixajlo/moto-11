@@ -163,6 +163,18 @@ here with stock may not be on sale on lcsc.com, so check the real page before yo
 & $py tools\lcsc_search.py <path>\jlcpcb.sqlite PC817C --pkg DIP --n 5
 ```
 
+## Android Auto on the PC: `run-dhu.ps1`
+
+Starts Google's **Desktop Head Unit** (DHU), an Android Auto "car screen" in a PC window, so the
+app in `app/` can be tried before it goes on the Venbas. The phone is plugged in by USB. The
+one-time setup (the DHU in the Android Studio SDK Manager, "Start head unit server" on the
+phone) is in the script header and in `app/README.md`.
+
+```powershell
+.\tools\run-dhu.ps1
+.\tools\run-dhu.ps1 -Sdk D:\Android\Sdk     # if the SDK is not in the default place
+```
+
 ## Shared code — `moto_serial.py`
 
 Port auto-detection (first CP210x), open without touching DTR/IO0 (so the ESP never drops
