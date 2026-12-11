@@ -54,7 +54,11 @@ We will build **one Android app with a `Dashboard mode` setting** with two value
    emulator on the PC, then on the Venbas screen.
 8. **Harness unchanged.** The "fairings off once" switched 18 AWG dashboard pair (§08/§09,
    wire W10) stays and feeds whichever display is fitted. The 12 V → USB-C PD buck is needed
-   for the tablet; the Venbas screen runs on 12 V direct from its own cord, so it needs no buck.
+   for the tablet; the Venbas screen runs on 12 V direct from its own cord, so it needs no PD buck.
+   It has no battery, so a crank dip would reboot it. It is fed through a **12 V buck-boost
+   regulator (about 8 V to 30+ V in, steady 12 V out)** after the master-gated feed, which keeps
+   it alive while cranking. It must be buck-boost, not a plain buck: a buck cannot hold 12 V out
+   when the input sags below 12 V. No battery or UPS module (it would break fail-OFF).
 
 ## Consequences
 - The display hardware becomes a swap, not a redesign: change the setting, not the code.
