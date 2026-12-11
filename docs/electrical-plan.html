@@ -124,7 +124,7 @@
     <a href="#ground"><span>07</span> Grounding Backbone (Star)</a>
     <a href="#circuits"><span>08</span> Circuit / Fuse / Wire Table</a>
     <a href="#spine"><span>09</span> The Spine: Multi-core Run</a>
-    <a href="#tablet"><span>10</span> Tablet Recommendation</a>
+    <a href="#tablet"><span>10</span> Dashboard Display &amp; Tablet</a>
     <a href="#bom"><span>11</span> Bill of Materials (to buy)</a>
     <a href="#install"><span>12</span> Install Sequence</a>
     <a href="#firmware"><span>13</span> Firmware State Logic</a>
@@ -664,8 +664,20 @@
 </div>
 
 <!-- 10 -->
-<h2 id="tablet"><span class="num">10</span> Tablet Recommendation</h2>
-<p class="lede">For a <em>permanent</em> mount, heat and battery swelling are the real enemies — not specs. One Samsung feature decisively solves that.</p>
+<h2 id="tablet"><span class="num">10</span> Dashboard Display &amp; Tablet</h2>
+<p class="lede">The dashboard is a <b>setting in the app</b>, not a fixed device (<a href="adr/0023-dashboard-mode-tablet-or-projected.md">ADR-0023</a>): a full Android tablet running our app, or the app on the phone projected to an Android Auto screen. The ESP and its BLE contract are the same either way.</p>
+
+<div class="panel alert">
+  <span class="tag">Dashboard mode — chosen in the app (first launch, then Settings)</span>
+  <table>
+    <tr><th>Mode</th><th>App runs on</th><th>BLE central to the ESP</th><th>UI</th><th>Riding radio / crash SMS</th></tr>
+    <tr><td><b>TABLET</b></td><td>Android tablet on the bars</td><td>Tablet</td><td>Full Android UI</td><td>Tablet (its LTE, or a phone hotspot)</td></tr>
+    <tr><td><b>PROJECTED</b></td><td>Rider's phone</td><td>Phone</td><td>Android Auto templates on a mirror-only screen (e.g. the Venbas 6.86&Prime;)</td><td>Phone</td></tr>
+  </table>
+  <p style="margin-bottom:0">PROJECTED mode shows a compact status pane (bus V, state, loads, alerts) because Android Auto templates allow no custom drawing; config editing and button mapping stay on the phone or a tablet. Android Auto only (no CarPlay: our phones are Android). The bench client is the spare kids' tablet in TABLET mode; PROJECTED is bench-tested with the Android Auto Desktop Head Unit. The switched 18 AWG dashboard pair feeds whichever display is fitted.</p>
+</div>
+
+<p>The rest of this section is about <b>TABLET mode</b>. For a <em>permanent</em> tablet mount, heat and battery swelling are the real enemies — not specs. One Samsung feature decisively solves that.</p>
 
 <div class="panel alert cyan">
   <span class="tag">Top pick — Galaxy Tab Active5 (or Active5 Pro)</span>
@@ -888,7 +900,7 @@
   <text x="14" y="200" fill="#6b7682" font-size="10.5">A single tap with no orientation change and no prior motion = parking-lot drop → logged, never sent.</text>
   <text x="14" y="220" fill="#6b7682" font-size="10.5">The countdown is the safety valve: it converts a false positive from "embarrassing 911 call" into "press a button."</text>
 </svg>
-<figcaption><b>Fig 15.1</b> — While riding, the tablet is powered and is the radio, so the alert path is ESP → BLE → tablet → SMS/data with the last GPS fix. No ESP-side LTE needed for on-road crash alerts.</figcaption>
+<figcaption><b>Fig 15.1</b> — While riding, the dashboard device is powered and is the radio, so the alert path is ESP → BLE → dashboard → SMS/data with the last GPS fix. The dashboard device is the tablet in TABLET mode and the phone in PROJECTED (Android Auto) mode (ADR-0023). No ESP-side LTE needed for on-road crash alerts.</figcaption>
 </figure>
 
 <!-- 16 -->
@@ -1000,7 +1012,7 @@
       <li>INA226 battery telemetry + trend logic</li>
       <li>Multi-wake: ignition + motion + 24 h timer</li>
       <li>Crash detection with 30 s cancel window</li>
-      <li>Crash SOS via tablet (riding) — uses tablet's own LTE</li>
+      <li>Crash SOS via the dashboard device (riding): tablet LTE in TABLET mode, the phone in PROJECTED mode (ADR-0023)</li>
       <li>BLE companion app on both phones = opportunistic relay</li>
       <li>Battery-health + "did it move" alerts on pass-by sync</li>
       <li><b>Reserve:</b> a spine pair, antenna routing, and bay volume for v2</li>

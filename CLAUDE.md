@@ -8,14 +8,17 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
 - **Bike-side controller:** ESP32-WROOM-32D — always-hot, deep-sleeps when parked, wakes
   on ignition. **Two physical units**: a *bench twin* for regression testing and the
   *bike unit*. Identical firmware, distinguished only by `DEVICE_NAME`.
-- **Dashboard:** Android tablet (Galaxy Tab Active5 target) as a *thin* BLE display **and**
-  an Android Auto receiver (Headunit Reloaded / Revived) projecting the phone. The ESP is
-  authoritative; the tablet is UI only and never decides.
+- **Dashboard:** a *thin* BLE display, chosen by an app setting (ADR-0023). **TABLET mode:** a
+  full Android tablet (Galaxy Tab Active5 target; the kids' spare tablet for bench tests) runs our
+  app and is the BLE central. **PROJECTED mode:** the app runs on the phone (BLE central) and shows
+  Android Auto templates on a mirror-only screen (Venbas 6.86" bought 2026-11-28). Android Auto
+  only, no CarPlay. The ESP is authoritative and mode-agnostic; the display is UI only and never
+  decides.
 - **Phone:** navigation, connectivity, and BLE relay client when parked.
 - USB-UART on the ESP boards is **CP2102** (needs the Silicon Labs CP210x driver on Windows).
 
 ## Architecture & philosophy
-- ESP32 = single source of truth for all bike logic. The tablet renders, never decides.
+- ESP32 = single source of truth for all bike logic. The dashboard (tablet or projected) renders, never decides.
 - **Bench-twin-first:** every change is proven on the bench twin before it touches the bike
   unit. OTA with **A/B rollback** so a bad flash can never brick the bike.
 - v1 = on/off control via the mechanical relay box; v2 = MOSFET/PWM dimming as a drop-in on
@@ -64,7 +67,8 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
   on a dedicated lead to the battery +** (zero current = no IR drop); never on a load-carrying
   wire. PC817 2-channel opto isolates two 12 V inputs: ignition/run-sense and start-button/
   headlight-feed sense (logic inverts — 12 V present pulls the GPIO low).
-- **Connectivity (layered):** riding = the tablet's radio; parked (shared underground garage,
+- **Connectivity (layered):** riding = the dashboard device's radio (tablet in TABLET mode,
+  phone in PROJECTED mode); parked (shared underground garage,
   no WiFi) = opportunistic BLE relay through the owner's/wife's phones draining an NVS event
   queue; v2 = dedicated LTE Cat-M/NB-IoT + GPS + backup LiPo.
 - **CAN:** the 2013 DL650 has **no CAN** — its data is **K-line SDS** (6-pin diagnostic port).
@@ -72,7 +76,7 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
   twisted pair, 120 Ω at both ends).
 - **Security/telemetry:** multi-wake (ignition / IMU motion / 24 h timer). 6-axis IMU for
   crash + theft + tilt. Crash → corroborate (orientation + was-moving) → 30 s cancel window →
-  SMS via the tablet's LTE.
+  SMS via the dashboard device (tablet LTE, or the phone in PROJECTED mode).
 
 ## Repository layout
 - `firmware/` — PlatformIO project. **This is the PlatformIO root — open it directly in VS Code.** (MIT)

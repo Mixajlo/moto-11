@@ -1,8 +1,12 @@
 # 6. Layered connectivity: phone-relay BLE when parked, tablet radio when riding
 
-- Status: Accepted
+- Status: Accepted — **part amended by [ADR-0023](0023-dashboard-mode-tablet-or-projected.md)** (riding radio)
 - Date: 2026-06-19
 - Deciders: Miki
+
+> "Riding = the tablet's radio" now means "the device running the app in the dashboard
+> role": the tablet in TABLET mode, the phone in PROJECTED (Android Auto) mode. The parked
+> BLE relay and the GATT contract are unchanged. See ADR-0023.
 
 ## Context
 The bike lives in a **shared underground garage** — no WiFi, no reliable cellular, no fixed
