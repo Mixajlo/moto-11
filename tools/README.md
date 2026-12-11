@@ -151,6 +151,18 @@ This one is for the KiCad boards, not the ESP. It writes the **BOM** and **pick-
 - **Duplicate lines:** the BOM groups by LCSC part number, because JLC rejects one part on
   two lines (e.g. "100n" and "100nF").
 
+## LCSC part lookup — `lcsc_search.py`
+
+Searches the offline JLCPCB/LCSC parts database (`jlcpcb.sqlite`, fetched by Konnect's
+`download_jlcpcb_database`). In-stock and Basic/Preferred parts are listed first. The
+database is JLC's assembly stock, not the LCSC shop. It works the other way too: a part listed
+here with stock may not be on sale on lcsc.com, so check the real page before you order.
+
+```powershell
+& $py tools\lcsc_search.py <path>\jlcpcb.sqlite 470uF 35V --pkg Plugin
+& $py tools\lcsc_search.py <path>\jlcpcb.sqlite PC817C --pkg DIP --n 5
+```
+
 ## Shared code — `moto_serial.py`
 
 Port auto-detection (first CP210x), open without touching DTR/IO0 (so the ESP never drops
