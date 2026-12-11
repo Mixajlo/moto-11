@@ -185,14 +185,15 @@ The screen needs only its own 12 V cord (red to ACC, black to GND) and the phone
 need the mainboard.
 
 - [ ] Power it from the bench supply with a 3 A limit and a 3 A fuse. Note the current at boot
-      and while Android Auto runs: ______ A / ______ A.
+      and while Android Auto runs: ______ A / ______ A. The regulator gives 3 A max, so the peak must stay well under that.
 - [ ] Confirm what ADR-0023 assumed: no Play Store, no way to install apps (mirror only). If it
       can install apps, tell Claude; the ADR changes.
 - [ ] Pair the phone for wireless Android Auto. Maps and music play; note the connect time.
 - [ ] **Crank-dip test:** with AA running, step the supply down 12 → 10 → 9 → 8 → 7 → 6 V,
       a few seconds each. Note the voltage where the screen reboots: ______ V. Then a fast drop
       12 → 8 V → 12 V. First without the regulator (tells how much margin it has), then through the
-      8–30+ V buck-boost regulator (ADR-0023): the screen must stay up down to 8 V in.
+      9–40 V → 12 V buck-boost regulator (ADR-0023): the screen must stay up down to 9 V in. Note
+      where it drops out below 9 V: ______ V. Regulator output at 9, 12 and 14.4 V in: ______ V.
 - [ ] Screen on the same supply as the relay box from stage 7c: run the relay test and watch the
       screen for resets or flicker when the relays switch.
 - [ ] Phone BLE plus wireless AA at once: with AA running, connect the phone to any BLE device

@@ -55,10 +55,13 @@ We will build **one Android app with a `Dashboard mode` setting** with two value
 8. **Harness unchanged.** The "fairings off once" switched 18 AWG dashboard pair (§08/§09,
    wire W10) stays and feeds whichever display is fitted. The 12 V → USB-C PD buck is needed
    for the tablet; the Venbas screen runs on 12 V direct from its own cord, so it needs no PD buck.
-   It has no battery, so a crank dip would reboot it. It is fed through a **12 V buck-boost
-   regulator (about 8 V to 30+ V in, steady 12 V out)** after the master-gated feed, which keeps
-   it alive while cranking. It must be buck-boost, not a plain buck: a buck cannot hold 12 V out
-   when the input sags below 12 V. No battery or UPS module (it would break fail-OFF).
+   It has no battery, so a crank dip would reboot it. It is fed through a **waterproof (IP67)
+   automatic buck-boost regulator, 9–40 V in, 12 V 3 A (36 W) out**, after the master-gated feed,
+   which keeps it alive while cranking. It must be buck-boost, not a plain buck: a buck cannot hold
+   12 V out when the input sags below 12 V. No battery or UPS module (it would break fail-OFF).
+   Limits to check on the bench: a crank on a cold or weak battery can dip below the 9 V minimum,
+   so the screen may still reboot then; and the screen's draw must stay well under 3 A. With
+   ADR-0012 the box is off during a cold start, so only a restart from POWERED dips the screen.
 
 ## Consequences
 - The display hardware becomes a swap, not a redesign: change the setting, not the code.
