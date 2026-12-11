@@ -10,7 +10,7 @@ ADR-0001 put the dashboard on a full Android tablet (Galaxy Tab Active5 target) 
 app, talks BLE to the ESP, and doubles as an Android Auto receiver for the phone.
 
 Miki has since bought a **Venbas 6.86" motorcycle screen** (waterproof connector, no internal
-battery; not yet arrived). From the product photos it shows no Play Store, so it is most
+battery). From the product photos it shows no Play Store, so it is most
 likely a **CarPlay / Android Auto mirror only**: it cannot install our app. It can only show
 what a phone projects to it. Miki also has a **spare full Android tablet** (bought for the
 kids) that is the natural BLE client for bench tests.
@@ -51,10 +51,17 @@ We will build **one Android app with a `Dashboard mode` setting** with two value
    iPhone joins the setup.
 7. **Bench testing.** The kids' tablet runs the app in TABLET mode as the bench BLE client.
    PROJECTED mode is bench-tested with the phone and the Android Auto Desktop Head Unit (DHU)
-   emulator on the PC, then on the Venbas screen once it arrives.
+   emulator on the PC, then on the Venbas screen.
 8. **Harness unchanged.** The "fairings off once" switched 18 AWG dashboard pair (§08/§09,
    wire W10) stays and feeds whichever display is fitted. The 12 V → USB-C PD buck is needed
-   for the tablet; the Venbas screen's supply (12 V direct or USB) is confirmed on arrival.
+   for the tablet; the Venbas screen runs on 12 V direct from its own cord, so it needs no PD buck.
+   It has no battery, so a crank dip would reboot it. It is fed through a **waterproof (IP67)
+   automatic buck-boost regulator, 9–40 V in, 12 V 3 A (36 W) out**, after the master-gated feed,
+   which keeps it alive while cranking. It must be buck-boost, not a plain buck: a buck cannot hold
+   12 V out when the input sags below 12 V. No battery or UPS module (it would break fail-OFF).
+   Limits to check on the bench: a crank on a cold or weak battery can dip below the 9 V minimum,
+   so the screen may still reboot then; and the screen's draw must stay well under 3 A. With
+   ADR-0012 the box is off during a cold start, so only a restart from POWERED dips the screen.
 
 ## Consequences
 - The display hardware becomes a swap, not a redesign: change the setting, not the code.
