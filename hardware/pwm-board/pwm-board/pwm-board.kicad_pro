@@ -688,13 +688,18 @@
       {
         "filename": "pwm-board.kicad_sch",
         "name": "pwm-board",
-        "uuid": "00000000-0000-0000-0000-000000000000"
+        "uuid": "7ed56e16-6d0b-46c3-91cf-480688185db8"
       }
     ],
     "used_designators": "",
     "variants": []
   },
-  "sheets": [],
+  "sheets": [
+    [
+      "7ed56e16-6d0b-46c3-91cf-480688185db8",
+      "pwm-board"
+    ]
+  ],
   "text_variables": {},
   "tuning_profiles": {
     "meta": {
