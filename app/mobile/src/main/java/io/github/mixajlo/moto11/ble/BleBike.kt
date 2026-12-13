@@ -40,13 +40,17 @@ object BleBike {
     val STATUS: UUID = UUID.fromString("6d6f7431-0002-4f0b-9a3c-2b1e5d7c8a90")
     val COMMAND: UUID = UUID.fromString("6d6f7431-0003-4f0b-9a3c-2b1e5d7c8a90")
     private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+    // Standard GAP service: Device Name = the bike's name, set on the ESP (`ble name`, or rename()).
+    private val GAP: UUID = UUID.fromString("00001800-0000-1000-8000-00805f9b34fb")
+    private val GAP_NAME: UUID = UUID.fromString("00002a00-0000-1000-8000-00805f9b34fb")
 
     private const val PREFS = "moto11"
     private const val KEY_ADDRESS = "bikeAddress"
+    private const val KEY_NAME = "bikeName"
     private const val RETRY_MS = 3_000L
 
-    /** (latest status or null, one-line link description, connected and live). */
-    var listener: ((BikeStatus?, String, Boolean) -> Unit)? = null
+    /** (latest status or null, one-line link description, connected and live, bike name). */
+    var listener: ((BikeStatus?, String, Boolean, String) -> Unit)? = null
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -58,6 +62,7 @@ object BleBike {
     private var live = false
     private var last: BikeStatus? = null
     private var bikeName = "bike"
+    private var pendingName: String? = null   // rename sent, applied when the write succeeds
 
     // One GATT operation in flight at a time.
     private val ops = ArrayDeque<() -> Boolean>()
@@ -90,11 +95,22 @@ object BleBike {
 
     /** Forget the remembered bike (the Android bond stays; remove it in Bluetooth settings). */
     fun forget(ctx: Context) {
-        prefs(ctx).edit().remove(KEY_ADDRESS).apply()
+        prefs(ctx).edit().remove(KEY_ADDRESS).remove(KEY_NAME).apply()
         if (running) { stop(); start(ctx) }
     }
 
     fun rememberedAddress(ctx: Context): String? = prefs(ctx).getString(KEY_ADDRESS, null)
+
+    /** Last known name of the remembered bike (shown while it is out of range). */
+    fun rememberedName(ctx: Context): String? = prefs(ctx).getString(KEY_NAME, null)
+
+    /** Rename the bike (stored on the ESP, seen by every phone). Null = sent, else why not. */
+    fun rename(name: String): String? {
+        StatusCodec.nameProblem(name)?.let { return it }
+        if (!send(StatusCodec.rename(name))) return "Not connected to the bike"
+        pendingName = name
+        return null
+    }
 
     /** Queue a COMMAND write. False if not connected (the caller shows the reason). */
     fun send(bytes: ByteArray): Boolean {
@@ -158,7 +174,7 @@ object BleBike {
 
     private fun connect(device: BluetoothDevice, autoConnect: Boolean) {
         closeGatt()
-        bikeName = device.name ?: device.address
+        bikeName = rememberedName(app) ?: device.name ?: device.address
         gatt = device.connectGatt(app, autoConnect, gattCb, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -234,7 +250,12 @@ object BleBike {
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
             main.post {
                 if (g != gatt) return@post
-                if (status == BluetoothGatt.GATT_SUCCESS) { live = true; report() }
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    live = true
+                    report()
+                    // The name may have been changed from another phone or the console.
+                    g.getService(GAP)?.getCharacteristic(GAP_NAME)?.let { n -> enqueue { g.readCharacteristic(n) } }
+                }
                 else report("Could not switch on updates ($status)")
                 next()
             }
@@ -243,6 +264,8 @@ object BleBike {
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             main.post {
                 if (status != BluetoothGatt.GATT_SUCCESS) report("Command not accepted ($status)")
+                else pendingName?.let { setName(it) }
+                pendingName = null
                 next()
             }
         }
@@ -251,6 +274,10 @@ object BleBike {
     private fun onRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
         if (g != gatt) return
         next()
+        if (c.uuid == GAP_NAME) {
+            if (status == BluetoothGatt.GATT_SUCCESS) setName(String(value, Charsets.UTF_8).trim())
+            return
+        }
         if (c.uuid != STATUS) return
         if (status != BluetoothGatt.GATT_SUCCESS) {
             // Usually "insufficient authentication" while pairing is still going on.
@@ -260,6 +287,13 @@ object BleBike {
         }
         onStatusBytes(value)
         enqueue { subscribe(g, c) }
+    }
+
+    private fun setName(name: String) {
+        if (name.isEmpty()) return
+        bikeName = name
+        prefs(app).edit().putString(KEY_NAME, name).apply()
+        report()
     }
 
     private fun onStatusBytes(value: ByteArray) {
@@ -315,8 +349,8 @@ object BleBike {
     // ---------------------------------------------------------------- reporting
 
     private fun report(text: String? = null) {
-        val line = text ?: if (live) "Live: $bikeName" else "Connecting to $bikeName"
-        listener?.invoke(last, line, live)   // last known values stay visible while reconnecting
+        val line = text ?: if (live) "Connected" else "Connecting to $bikeName"
+        listener?.invoke(last, line, live, bikeName)   // last known values stay visible while reconnecting
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

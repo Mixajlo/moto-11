@@ -43,6 +43,13 @@
   handlebar button: the load manager (ADR-0019) still decides. **The master relay is never
   accepted** (supervisor-owned). `02` cancels a pending crash. Anything else is rejected and
   counted.
+- **Bike name** (added 2026-12-13): `03 <name>` renames the bike, 1–18 UTF-8 bytes, so the
+  command fits one default 20-byte write. The ESP stores it in NVS (namespace `ble`) and uses
+  it as the BLE device name: it is advertised and readable from the standard GAP Device Name
+  (0x2A00), which the app reads after connecting. So every phone shows the same name, and it is
+  set once on the bike, not per phone. Default `BIKE_NAME` = **`moto11`** (build flag), for
+  anyone building this system. It is separate from `DEVICE_NAME`, which stays the WiFi/OTA
+  hostname. Console: `ble name [<text>|reset]`.
 - **Security:** every characteristic needs an **encrypted, authenticated link**: LE Secure
   Connections, bonding, MITM with a **fixed 6-digit passkey** (`BLE_PASSKEY` in the gitignored
   `secrets.h`). A phone types it once, then stays bonded. A failed pairing is disconnected.
@@ -50,8 +57,8 @@
   the owner's phone, the wife's phone and the tablet.
 - **Threading:** NimBLE callbacks only queue commands and link events. `loop()` applies them,
   so relays, loads and logging stay single-task.
-- **Advertising** is always on while the ESP is awake, as `DEVICE_NAME` (`vstrom-bench` /
-  `vstrom-bike`), restarting after every disconnect.
+- **Advertising** is always on while the ESP is awake, under the bike name, restarting after
+  every disconnect.
 
 ## Consequences
 - The app can replace `FakeBike` with a BLE client that mirrors `ble_proto.h` byte for byte;

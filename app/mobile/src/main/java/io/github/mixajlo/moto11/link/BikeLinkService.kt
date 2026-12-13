@@ -124,7 +124,7 @@ class BikeLinkService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile_engine)
-            .setContentTitle(if (v.live) "moto-11 · ${v.link}" else "moto-11 · keeping the bike link")
+            .setContentTitle(if (v.live) v.name else "${v.name} · not connected")
             .setContentText(summary(v))
             .setContentIntent(open)
             .setOngoing(true)

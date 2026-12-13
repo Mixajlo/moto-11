@@ -2,11 +2,13 @@ package io.github.mixajlo.moto11
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -30,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var linkText: TextView
     private lateinit var statusText: TextView
     private lateinit var sourceButton: Button
+    private lateinit var renameButton: Button
     private lateinit var forgetButton: Button
     private lateinit var fogButton: Button
     private lateinit var gripsButton: Button
@@ -59,6 +62,10 @@ class MainActivity : Activity() {
                 if (next == Source.BIKE) startBikeLink() else BikeLinkService.stop(this@MainActivity)
             }
         }
+        renameButton = Button(this).apply {
+            text = "Rename bike"
+            setOnClickListener { askNewName() }
+        }
         forgetButton = Button(this).apply {
             text = "Forget this bike (search again)"
             setOnClickListener { BleBike.forget(this@MainActivity) }
@@ -78,7 +85,7 @@ class MainActivity : Activity() {
 
         column.addView(linkText)
         column.addView(statusText)
-        listOf(fogButton, gripsButton, sourceButton, forgetButton, engineButton, chargeButton)
+        listOf(fogButton, gripsButton, sourceButton, renameButton, forgetButton, engineButton, chargeButton)
             .forEach { column.addView(it) }
         column.addView(TextView(this).apply {
             text = "\nThe Android Auto screen (Venbas, or the PC Desktop Head Unit) shows the same " +
@@ -129,7 +136,8 @@ class MainActivity : Activity() {
 
     private fun render(v: BikeView) {
         val demo = v.source == Source.DEMO
-        linkText.text = (if (demo) "Demo data, no ESP. " else "Bike: ") + v.link
+        title = v.name   // the action bar shows the bike's name
+        linkText.text = if (demo) "Demo data, no ESP connected." else "${v.name}: ${v.link}"
         val s = v.status
         statusText.text = if (s == null) "No data from the bike yet." else buildString {
             appendLine(String.format(Locale.US, "Battery: %.2f V", s.vbusVolts))
@@ -143,11 +151,30 @@ class MainActivity : Activity() {
         sourceButton.text = if (demo) "Use the real bike (Bluetooth)" else "Use demo data"
 
         forgetButton.visibility = if (demo) View.GONE else View.VISIBLE
+        renameButton.visibility = if (demo) View.GONE else View.VISIBLE
+        renameButton.isEnabled = v.live
         val demoVis = if (demo) View.VISIBLE else View.GONE
         engineButton.visibility = demoVis
         chargeButton.visibility = demoVis
         engineButton.text = if (FakeBike.isEngineRunning) "Simulate: stop engine" else "Simulate: start engine"
         chargeButton.text = if (FakeBike.isLowCharge) "Simulate: charging normal" else "Simulate: charging low"
+    }
+
+    /** The name lives on the ESP, so every paired phone and the car screen show the same one. */
+    private fun askNewName() {
+        val input = EditText(this).apply {
+            setText(Bike.view.name)
+            setSingleLine()
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rename bike")
+            .setMessage("Shown on every paired phone and on the car screen. Up to 18 characters; " +
+                "symbols like . - * ★ are fine (some, like ★ or emoji, count as 3-4).")
+            .setView(input)
+            .setPositiveButton("Rename") { _, _ -> toast(Bike.renameBike(input.text.toString())) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun toast(msg: String?) {

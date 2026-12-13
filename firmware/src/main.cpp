@@ -27,7 +27,7 @@
 #include "ble_link.h"
 
 #ifndef DEVICE_NAME
-#define DEVICE_NAME "vstrom-esp"   // fallback if no build flag is set
+#define DEVICE_NAME "moto11-esp"   // fallback if no build flag is set
 #endif
 
 // The live firmware (setup/loop + WiFi/OTA) is excluded from unit-test builds —
@@ -90,7 +90,7 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.printf("WiFi: connecting to \"%s\" in the background...\n", WIFI_SSID);
 
-  Ble.begin(DEVICE_NAME);   // app link (ADR-0025): status + commands, PIN-bonded
+  Ble.begin(BIKE_NAME);     // app link (ADR-0025): status + commands, PIN-bonded; name renameable
 
   consoleBegin();
   Serial.println("Bench relay console live on USB serial. Type 'help'.");

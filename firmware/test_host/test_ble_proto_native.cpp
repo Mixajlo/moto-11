@@ -83,10 +83,37 @@ static void testCommands() {
   CHECK(!decodeCommand(nullptr, 0, c) && !decodeCommand(cancel, 0, c), "empty rejected");
 }
 
+static void testRename() {
+  Command c;
+  const uint8_t blue[] = { 0x03, 'B', 'l', 'u', 'e', ' ', 'B', 'e', 'a', 's', 't' };
+  CHECK(decodeCommand(blue, sizeof(blue), c) && c.op == OP_SET_NAME &&
+        std::strcmp(c.name, "Blue Beast") == 0, "03 'Blue Beast' renames (spaces inside OK)");
+
+  uint8_t max[1 + NAME_MAX_BYTES];
+  max[0] = 0x03;
+  std::memset(max + 1, 'x', NAME_MAX_BYTES);
+  CHECK(decodeCommand(max, sizeof(max), c) && std::strlen(c.name) == NAME_MAX_BYTES, "18 bytes is the maximum");
+  uint8_t tooLong[2 + NAME_MAX_BYTES];
+  tooLong[0] = 0x03;
+  std::memset(tooLong + 1, 'x', NAME_MAX_BYTES + 1);
+  CHECK(!decodeCommand(tooLong, sizeof(tooLong), c), "19 bytes rejected");
+
+  const uint8_t empty[] = { 0x03 };
+  CHECK(!decodeCommand(empty, 1, c), "empty name rejected");
+  const uint8_t lead[] = { 0x03, ' ', 'a' };
+  const uint8_t trail[] = { 0x03, 'a', ' ' };
+  CHECK(!decodeCommand(lead, 3, c) && !decodeCommand(trail, 3, c), "leading/trailing space rejected");
+  const uint8_t ctrl[] = { 0x03, 'a', '\n', 'b' };
+  CHECK(!decodeCommand(ctrl, 4, c), "control character rejected");
+  const uint8_t utf8[] = { 0x03, 'M', 'i', 'l', 'o', 0xC5, 0xA1 };   // "Miloš"
+  CHECK(decodeCommand(utf8, sizeof(utf8), c) && std::strlen(c.name) == 6, "UTF-8 letters allowed");
+}
+
 int main() {
   testStatusLayout();
   testHelpers();
   testCommands();
+  testRename();
   std::printf("ble proto: %d checks, %d failed\n", g_count, g_fail);
   return g_fail ? 1 : 0;
 }

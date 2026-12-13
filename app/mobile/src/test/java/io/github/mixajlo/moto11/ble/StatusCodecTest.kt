@@ -73,6 +73,25 @@ class StatusCodecTest {
         assertArrayEquals(bytes(2), StatusCodec.crashCancel())
     }
 
+    @Test fun renameMatchesTheFirmware() {
+        // Same bytes as testRename() in the firmware host test.
+        assertArrayEquals(bytes(3, 'B'.code, 'l'.code, 'u'.code, 'e'.code, ' '.code,
+            'B'.code, 'e'.code, 'a'.code, 's'.code, 't'.code), StatusCodec.rename("Blue Beast"))
+        assertArrayEquals(bytes(3, 'M'.code, 'i'.code, 'l'.code, 'o'.code, 0xC5, 0xA1),
+            StatusCodec.rename("Miloš"))
+        assertNull(StatusCodec.nameProblem("x".repeat(18)))
+        // Symbols people name bikes with are fine; multi-byte ones count by bytes.
+        assertNull(StatusCodec.nameProblem("V-Strom ★"))          // 11 bytes
+        assertNull(StatusCodec.nameProblem("D.L. 650 *#!(2)"))
+        assertNull(StatusCodec.nameProblem("Big Blue 🏍"))   // emoji = 4 bytes, 13 total
+        assertTrue(StatusCodec.nameProblem("★★★★★★★") != null)      // 21 bytes
+        assertTrue(StatusCodec.nameProblem("x".repeat(19)) != null)
+        assertTrue(StatusCodec.nameProblem("š".repeat(10)) != null)   // 20 bytes
+        assertTrue(StatusCodec.nameProblem("") != null)
+        assertTrue(StatusCodec.nameProblem(" a") != null)
+        assertTrue(StatusCodec.nameProblem("a\nb") != null)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun masterIsNeverSent() {
         StatusCodec.setOutput(0, true)

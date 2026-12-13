@@ -2,7 +2,7 @@
 
 Talks to the ESP's text console (firmware/src/console.cpp) over:
   - USB serial:  COM4, or "auto" = first Silicon Labs CP210x port found
-  - Telnet:      socket://vstrom-bike.local:23  (WiFi; no reset possible)
+  - Telnet:      socket://bike.local:23  (WiFi; no reset possible)
 
 Run these tools with PlatformIO's Python, which already ships pyserial:
   %USERPROFILE%\\.platformio\\penv\\Scripts\\python.exe

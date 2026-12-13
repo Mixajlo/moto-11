@@ -6,7 +6,7 @@
 .EXAMPLE
   .\tools\run-relay-test.ps1                    # bench, auto-detect COM port
   .\tools\run-relay-test.ps1 -Mode bike
-  .\tools\run-relay-test.ps1 -Mode bike -Port socket://vstrom-bike.local:23
+  .\tools\run-relay-test.ps1 -Mode bike -Port socket://bike.local:23
   .\tools\run-relay-test.ps1 -NoReset
 #>
 param(

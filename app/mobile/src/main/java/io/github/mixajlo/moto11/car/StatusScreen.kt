@@ -104,10 +104,10 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         }
 
     private fun title(v: BikeView) = when {
-        v.source == Source.DEMO -> "moto-11 (demo data)"
-        v.live -> "moto-11 · live"
-        v.status != null -> "moto-11 · ${v.link}"   // last known values, link down
-        else -> "moto-11"
+        v.source == Source.DEMO -> "${v.name} (demo data)"
+        v.live -> v.name                                 // connected: just the bike's name
+        v.status != null -> "${v.name} · ${v.link}"   // last known values, link down
+        else -> v.name
     }
 
     private fun tile(icon: Int, title: String, text: String, onClick: (() -> String?)? = null): GridItem {

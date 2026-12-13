@@ -1,6 +1,8 @@
 // ===== ble_proto.cpp — see ble_proto.h for the byte layout (ADR-0025) =====
 #include "ble_proto.h"
 
+#include <string.h>
+
 namespace bleproto {
 
 namespace {
@@ -60,6 +62,15 @@ uint8_t degToU8(float deg) {
   return static_cast<uint8_t>(deg + 0.5f);
 }
 
+bool validName(const uint8_t* s, size_t len) {
+  if (!s || len == 0 || len > NAME_MAX_BYTES) return false;
+  if (s[0] == ' ' || s[len - 1] == ' ') return false;
+  for (size_t i = 0; i < len; i++) {
+    if (s[i] < 0x20 || s[i] == 0x7F) return false;
+  }
+  return true;
+}
+
 bool decodeCommand(const uint8_t* b, size_t len, Command& c) {
   if (!b || len == 0) return false;
   c = Command{};
@@ -74,6 +85,11 @@ bool decodeCommand(const uint8_t* b, size_t len, Command& c) {
       return true;
     case OP_CRASH_CANCEL:
       return len == 1;
+    case OP_SET_NAME:
+      if (!validName(b + 1, len - 1)) return false;
+      memcpy(c.name, b + 1, len - 1);
+      c.name[len - 1] = '\0';
+      return true;
     default:
       return false;
   }

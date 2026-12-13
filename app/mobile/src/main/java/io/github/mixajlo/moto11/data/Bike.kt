@@ -7,13 +7,20 @@ import io.github.mixajlo.moto11.ble.StatusCodec
 /** Where the numbers come from. */
 enum class Source { BIKE, DEMO }
 
-/** Everything a screen needs: the status (null = nothing received yet), and the link line. */
+/**
+ * Everything a screen needs: the status (null = nothing received yet), the link line, and the
+ * bike's name (set on the ESP; "moto11" until renamed).
+ */
 data class BikeView(
     val status: BikeStatus?,
     val source: Source,
     val link: String,
     val live: Boolean,
+    val name: String = DEFAULT_NAME,
 )
+
+/** The firmware's default BIKE_NAME. */
+const val DEFAULT_NAME = "moto11"
 
 /**
  * The one place screens get bike data from (phone screen and Android Auto alike), and send
@@ -33,7 +40,9 @@ object Bike {
     var view = BikeView(null, Source.BIKE, "Not started", false)
         private set
 
-    private val fakeListener: (BikeStatus) -> Unit = { publish(BikeView(it, Source.DEMO, "Demo data", true)) }
+    private val fakeListener: (BikeStatus) -> Unit = {
+        publish(BikeView(it, Source.DEMO, "Demo data", true, "Demo bike"))
+    }
 
     fun source(ctx: Context): Source =
         if (ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SOURCE, null) == Source.DEMO.name)
@@ -64,6 +73,10 @@ object Bike {
     fun requestFog(on: Boolean): String? = request(StatusCodec.OUT_FOG, on) { FakeBike.requestFog(on) }
     fun requestGrips(on: Boolean): String? = request(StatusCodec.OUT_GRIPS, on) { FakeBike.requestGrips(on) }
 
+    /** Rename the bike; stored on the ESP. Null = sent, else why not. */
+    fun renameBike(name: String): String? =
+        if (view.source == Source.DEMO) "Switch to the real bike first" else BleBike.rename(name.trim())
+
     fun cancelCrash(): String? =
         if (view.source == Source.DEMO) null
         else if (BleBike.send(StatusCodec.crashCancel())) null else "Not connected to the bike"
@@ -77,8 +90,9 @@ object Bike {
         when (source(app)) {
             Source.DEMO -> FakeBike.addListener(fakeListener)
             Source.BIKE -> {
-                publish(BikeView(null, Source.BIKE, "Starting Bluetooth", false))
-                BleBike.listener = { status, link, live -> publish(BikeView(status, Source.BIKE, link, live)) }
+                val name = BleBike.rememberedName(app) ?: DEFAULT_NAME
+                publish(BikeView(null, Source.BIKE, "Starting Bluetooth", false, name))
+                BleBike.listener = { status, link, live, n -> publish(BikeView(status, Source.BIKE, link, live, n)) }
                 BleBike.start(app)
             }
         }

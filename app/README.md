@@ -15,7 +15,10 @@ Licensed MIT, like `firmware/`.
   ESP decides, so a tile may read `WAITING` (e.g. grips until the engine runs). During a crash
   countdown the Alert tile becomes **CANCEL CRASH**.
 - **Phone screen** (`MainActivity.kt`): the same status, the link line, **Use demo data / Use
-  the real bike**, **Forget this bike**, and in demo mode the simulate buttons.
+  the real bike**, **Rename bike**, **Forget this bike**, and in demo mode the simulate buttons.
+- **Bike name:** stored on the ESP (default `moto11`), read from the BLE device name when the app
+  connects, and shown in the title bar, the notification and the Android Auto title. **Rename
+  bike** changes it for every paired phone (up to 18 bytes).
 - **Bluetooth** (`ble/BleBike.kt`): scans for the moto-11 service once, remembers the bike,
   then reconnects to it by itself (autoConnect). Android asks for the **PIN** (`BLE_PASSKEY` in
   `firmware/include/secrets.h`) the first time. `ble/StatusCodec.kt` decodes the ESP's
@@ -86,7 +89,7 @@ versions of AGP/Kotlin/the library: accept them if the build stays green.
    track, see above). A build installed from Android Studio does not show there.
 
 ### What to check (bench, ESP on USB in sim mode)
-- [x] App bar line reads **Bike: Live: vstrom-bench**; values match the ESP's `state` / `loads`
+- [x] App bar line reads **moto11: Connected** (renamed to Vstrom from the app); values match the ESP's `state` / `loads`
       (2026-12-13).
 - [x] **Fog on/off** from the phone or the Fog tile switches the fog LED; the screen follows.
 - [x] **Grips on** with the engine off → `WAITING`, "Grips wait for the engine"; console

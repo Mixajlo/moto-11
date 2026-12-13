@@ -13,15 +13,27 @@
 
 #include <Arduino.h>
 
+// Default bike name until it is renamed (app or console `ble name`). Builders can also set it
+// per build: -D BIKE_NAME=\"...\" in platformio.ini. Not the WiFi/OTA hostname (DEVICE_NAME).
+#ifndef BIKE_NAME
+#define BIKE_NAME "moto11"
+#endif
+
 class BleLink {
 public:
-  void begin(const char* deviceName);
+  // defaultName = BIKE_NAME; a name saved in NVS (rename) takes precedence.
+  void begin(const char* defaultName);
   void update();                 // call every loop()
 
   bool     started() const { return started_; }
   uint8_t  connected() const;    // links open right now
   int      bonds() const;        // phones/tablets remembered
   bool     clearBonds();         // forget every bonded device (needs re-pairing)
+
+  // The bike's name: BLE device name + what the app shows. Persisted in NVS.
+  const char* name() const { return name_; }
+  bool     setName(const char* n);   // false = invalid (see bleproto::validName)
+  void     resetName();              // back to the build default
   void     printTo(void (*outln)(const char*)) const;   // console `ble`
 
   // Counters for the console.
@@ -31,12 +43,15 @@ public:
 
 private:
   void sendStatus(uint32_t now);
+  void applyName();
 
   bool     started_    = false;
   uint32_t lastBuild_  = 0;
   uint32_t lastNotify_ = 0;
   uint8_t  last_[16]   = { 0 };
   bool     haveLast_   = false;
+  char     name_[19]   = { 0 };   // bleproto::NAME_MAX_BYTES + 1
+  char     defName_[19] = { 0 };
 };
 
 extern BleLink Ble;

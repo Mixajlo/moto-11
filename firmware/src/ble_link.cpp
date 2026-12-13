@@ -2,6 +2,7 @@
 #include "ble_link.h"
 
 #include <NimBLEDevice.h>
+#include <Preferences.h>
 #include <string.h>
 
 #include "secrets.h"
@@ -131,7 +132,25 @@ const char* relayLabel(uint8_t i) { return Relays.name(static_cast<RelayId>(i));
 
 }  // namespace
 
-void BleLink::begin(const char* deviceName) {
+namespace {
+const char* NVS_NS   = "ble";
+const char* KEY_NAME = "name";
+}  // namespace
+
+void BleLink::begin(const char* defaultName) {
+  strlcpy(defName_, defaultName, sizeof(defName_));
+  strlcpy(name_, defName_, sizeof(name_));
+  {
+    Preferences p;
+    p.begin(NVS_NS, true);
+    String saved = p.isKey(KEY_NAME) ? p.getString(KEY_NAME, "") : String();
+    p.end();
+    if (saved.length() &&
+        bleproto::validName(reinterpret_cast<const uint8_t*>(saved.c_str()), saved.length())) {
+      strlcpy(name_, saved.c_str(), sizeof(name_));
+    }
+  }
+  const char* deviceName = name_;
   cmdQueue = xQueueCreate(8, sizeof(bleproto::Command));
   evQueue  = xQueueCreate(8, sizeof(LinkEvent));
 
@@ -166,8 +185,40 @@ void BleLink::begin(const char* deviceName) {
   adv->addServiceUUID(UUID_SERVICE);
   adv->enableScanResponse(true);   // the 128-bit UUID + name don't both fit in 31 bytes
   started_ = adv->start();
-  LOGI("BLE: advertising as \"%s\" (%s), %d bonded", deviceName,
+  LOGI("BLE: advertising as \"%s\" (%s), %d bonded", name_,
        started_ ? "ok" : "FAILED", bonds());
+}
+
+bool BleLink::setName(const char* n) {
+  if (!n || !bleproto::validName(reinterpret_cast<const uint8_t*>(n), strlen(n))) return false;
+  strlcpy(name_, n, sizeof(name_));
+  Preferences p;
+  p.begin(NVS_NS, false);
+  p.putString(KEY_NAME, name_);
+  p.end();
+  applyName();
+  return true;
+}
+
+void BleLink::resetName() {
+  Preferences p;
+  p.begin(NVS_NS, false);
+  p.remove(KEY_NAME);
+  p.end();
+  strlcpy(name_, defName_, sizeof(name_));
+  applyName();
+}
+
+// GAP device name (what a connected app reads) + the advertised name (what a scan shows).
+void BleLink::applyName() {
+  LOGI("BLE: bike name is now \"%s\"", name_);
+  if (!started_) return;
+  NimBLEDevice::setDeviceName(name_);
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  bool wasOn = adv->isAdvertising();
+  if (wasOn) adv->stop();
+  adv->setName(name_);
+  if (wasOn) adv->start();
 }
 
 uint8_t BleLink::connected() const { return server ? server->getConnectedCount() : 0; }
@@ -221,6 +272,9 @@ void BleLink::update() {
     if (c.op == bleproto::OP_SET_OUTPUT) {
       LOGI("BLE: want %s %s", relayLabel(c.output), c.on ? "on" : "off");
       Loads.request(static_cast<RelayId>(c.output), c.on);
+    } else if (c.op == bleproto::OP_SET_NAME) {
+      LOGI("BLE: rename to \"%s\"", c.name);
+      setName(c.name);
     } else if (c.op == bleproto::OP_CRASH_CANCEL) {
       LOGI("BLE: crash cancel");
       Motion.cancelCrash(now);
@@ -237,7 +291,7 @@ void BleLink::update() {
 
 void BleLink::printTo(void (*outln)(const char*)) const {
   char l[96];
-  snprintf(l, sizeof(l), "BLE: %s   connected %u   bonded %d   PIN in secrets.h",
+  snprintf(l, sizeof(l), "BLE: \"%s\" %s   connected %u   bonded %d   PIN in secrets.h", name_,
            started_ ? "advertising" : "NOT started", connected(), bonds());
   outln(l);
   snprintf(l, sizeof(l), "  subscribed %d   status notifies %lu   commands %lu   rejected %lu", subscribers,

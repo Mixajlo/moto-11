@@ -150,7 +150,7 @@ pio run -e bench -t upload       <span class="cmt"># flash over USB (auto-detect
   <h2><span class="n">3</span>Open the console</h2>
   <pre><code>pio device monitor               <span class="cmt"># 115200 baud</span></code></pre>
   <p>On boot you should see something like:</p>
-  <pre><code>=== vstrom-bench booting ===
+  <pre><code>=== bike-bench booting ===
 WiFi: connecting to "your-wifi" in the background...
 
 === moto-11 bench relay console ===
@@ -163,10 +163,10 @@ WiFi: connecting to "your-wifi" in the background...
   channels: master  fog  grip  spare  aux
 (onboard LED: heartbeat when all off, solid ON when any relay is on)
 Bench relay console live on USB serial. Type 'help'.
-WiFi OK   IP 192.168.0.104   host vstrom-bench.local — OTA + telnet console live</code></pre>
+WiFi OK   IP 192.168.0.104   host bike-bench.local — OTA + telnet console live</code></pre>
   <p>The console works immediately on USB. If WiFi connects, the last line appears and you also
   get the same console over <b>Telnet</b> (port 23) at the shown IP or
-  <code>vstrom-bench.local</code>.</p>
+  <code>bike-bench.local</code>.</p>
 
   <h2><span class="n">4</span>Drive the relays</h2>
   <p>Type commands and press Enter:</p>

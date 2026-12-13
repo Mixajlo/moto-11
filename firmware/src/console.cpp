@@ -63,6 +63,7 @@ void printHelp() {
   outln("  btn ring <on|off>  on = factory loop wiring, off = one wire per button");
   outln("  ble                app link: advertising, connected phones, bonds, counters");
   outln("  ble unpair         forget every bonded phone/tablet (they pair again with the PIN)");
+  outln("  ble name [<text>|reset]  show / set the bike's name (BLE + app, max 18) / build default");
   outln("  help | ?           this list");
   outln("  channels: master  fog  grip  spare  aux");
   outln("(onboard LED: heartbeat when all off, solid ON when any relay is on)");
@@ -454,6 +455,19 @@ void dispatch(char* line) {
     printMotion();
   } else if (!strcasecmp(cmd, "ble")) {
     if (arg && !strcasecmp(arg, "unpair")) outln(Ble.clearBonds() ? "all bonds deleted" : "unpair failed");
+    if (arg && !strcasecmp(arg, "name")) {
+      if (!arg2) {
+        out("bike name: "); outln(Ble.name());
+      } else if (!strcasecmp(arg2, "reset")) {
+        Ble.resetName();
+      } else {
+        // A name may have spaces: arg2 + the rest of the line.
+        char name[40];
+        const char* rest = strtok(nullptr, "");
+        snprintf(name, sizeof(name), "%s%s%s", arg2, rest ? " " : "", rest ? rest : "");
+        if (!Ble.setName(name)) outln("invalid name: 1-18 bytes, no control characters");
+      }
+    }
     Ble.printTo([](const char* s) { outln(s); });
   } else if (!strcasecmp(cmd, "i2c")) {
     i2cScan();

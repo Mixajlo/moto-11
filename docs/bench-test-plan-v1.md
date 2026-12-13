@@ -96,7 +96,7 @@ NEEDS: DevKitC sockets. Fit the bench twin (unit #2). Raise the limit to 300 mA.
 - [ ] GPIO 12 stays LOW through reset (R23); if it is high the ESP won't boot from flash.
 - [ ] Flash the current `main` from `firmware/`: `pio run -e bench -t upload`. Repo rule: USB is for
       programming; if the ESP misbehaves with USB and J1 both connected, flash with J1 off.
-- [ ] `pio device monitor`: banner shows `vstrom-bench`. Run `status`, `pins`, `relays`: everything off.
+- [ ] `pio device monitor`: banner shows `bike-bench`. Run `status`, `pins`, `relays`: everything off.
 - [ ] Telnet / OTA still work: `pio run -e bench_ota -t upload` reaches the board.
 
 ## Stage 5: INA3221 (U3) and IMU (A2)

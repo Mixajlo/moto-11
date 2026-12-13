@@ -164,9 +164,12 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
 - BLE app link (`src/ble_link.{h,cpp}`, wire format `src/ble_proto.{h,cpp}`, ADR-0025): NimBLE
   2.x GATT server, one service `6d6f7431-0001-…`, STATUS (16 bytes, read + notify, on change
   ≤ 2/s + 5 s keep-alive) and COMMAND (`01 <1-4> <0|1>` = want OUTn via the load manager, never
-  master; `02` = crash cancel). Encrypted + bonded with the fixed passkey `BLE_PASSKEY` in
-  `secrets.h`. Callbacks only queue; `loop()` applies. Console: `ble`, `ble unpair`. Flash is
-  at 86 % of an OTA slot; next step if tight is a custom partition table.
+  master; `02` = crash cancel; `03 <name>` = rename the bike, ≤ 18 bytes). Encrypted + bonded
+  with the fixed passkey `BLE_PASSKEY` in `secrets.h`. Callbacks only queue; `loop()` applies.
+  Bike name: NVS, default `BIKE_NAME` = `moto11` (not `DEVICE_NAME`, which stays the WiFi/OTA
+  host), advertised + GAP Device Name, shown by the app. Console: `ble`, `ble unpair`,
+  `ble name [<text>|reset]`. Flash is at 86 % of an OTA slot; next step if tight is a custom
+  partition table.
 - Current milestone: engine-run supervisor + runtime config + aux buttons proven on the bench
   (config persistence verified across a hardware reset); ESP→ULN2803→relay box on 12 V proven
   on the breadboard, all 5 channels, fail-OFF across reset (2026-11-09). **Supervisor proven on
@@ -194,7 +197,7 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
 - Native tests:   `bash test_host/run.sh` under WSL/Linux (g++ only — `sudo apt install
   build-essential`; fake clock + real tunables, no ESP; supervisor + config suites in `test_host/`)
 - OTA flash:      `pio run -e bench_ota -t upload`
-  (device must be on the same WiFi; if `vstrom-bench.local` won't resolve on Windows, set the
+  (device must be on the same WiFi; if `bike-bench.local` won't resolve on Windows, set the
   device's IP as `upload_port`)
 - Bike unit: swap `bench` → `bike`.
 

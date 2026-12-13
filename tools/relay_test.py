@@ -8,7 +8,7 @@ Profiles:
 
   python relay_test.py                      # bench, auto-detect the COM port
   python relay_test.py --profile bike
-  python relay_test.py --profile bike --port socket://vstrom-bike.local:23   # WiFi, no reset test
+  python relay_test.py --profile bike --port socket://bike.local:23   # WiFi, no reset test
   python relay_test.py --no-reset           # skip the EN-reset fail-OFF test
 
 Ctrl+C at any time switches every accessory off and puts master back how it was.

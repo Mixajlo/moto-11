@@ -110,6 +110,26 @@ object StatusCodec {
 
     fun crashCancel(): ByteArray = byteArrayOf(0x02)
 
+    /** Max bike name in UTF-8 bytes (firmware NAME_MAX_BYTES): 03 + name fits one 20-byte write. */
+    const val NAME_MAX_BYTES = 18
+
+    /** Null if the name is OK, else why not (same rules as bleproto::validName). */
+    fun nameProblem(name: String): String? {
+        val b = name.toByteArray(Charsets.UTF_8)
+        return when {
+            b.isEmpty() -> "Name is empty"
+            b.size > NAME_MAX_BYTES -> "Name too long (max $NAME_MAX_BYTES bytes; letters like š count 2)"
+            name.first() == ' ' || name.last() == ' ' -> "No space at the start or end"
+            name.any { it.code < 0x20 || it.code == 0x7F } -> "No control characters"
+            else -> null
+        }
+    }
+
+    fun rename(name: String): ByteArray {
+        require(nameProblem(name) == null) { nameProblem(name)!! }
+        return byteArrayOf(0x03) + name.toByteArray(Charsets.UTF_8)
+    }
+
     private fun u8(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
     private fun u16(b: ByteArray, i: Int) = u8(b, i) or (u8(b, i + 1) shl 8)
 }

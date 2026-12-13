@@ -7,7 +7,7 @@ afterwards (default 1.5 s).
   python esp_console.py "on fog:3" "off fog"
   python esp_console.py --reset --boot 6 status        # EN reset first, show boot log
   python esp_console.py --port COM5 selftest:4
-  python esp_console.py --port socket://vstrom-bench.local:23 status   # over WiFi
+  python esp_console.py --port socket://bike-bench.local:23 status   # over WiFi
 """
 import argparse
 import sys

@@ -24,7 +24,7 @@ the boot (accessories fail OFF).
 ```powershell
 .\tools\run-relay-test.ps1                 # bench: relay box + yellow LED on master
 .\tools\run-relay-test.ps1 -Mode bike      # on the motorcycle: fogs, grips, spare, aux
-.\tools\run-relay-test.ps1 -Mode bike -Port socket://vstrom-bike.local:23   # over WiFi
+.\tools\run-relay-test.ps1 -Mode bike -Port socket://bike.local:23   # over WiFi
 .\tools\run-relay-test.ps1 -NoReset        # skip the reset test
 ```
 
