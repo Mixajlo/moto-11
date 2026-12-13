@@ -20,7 +20,7 @@ reason.
 | 5-pin relays (master + headlight) | Yes | Pure wiring; the ESP side is the existing `master` channel. |
 | Venbas screen with the phone (Android Auto) | Yes | Needs only 12 V and the phone. |
 | PWM board (OUT5–OUT8) | Partly | Power-up and I²C detect only. **The `pca9685` driver is not in the firmware yet**, so no duty can be set. |
-| BLE pairing, dashboard app on Venbas / tablet | **BLOCKED** | **The firmware has no BLE/GATT service yet and there is no `app/` project yet.** Also, per ADR-0023 the Venbas cannot run our app: it is a mirror screen. The app runs on the phone (PROJECTED) or the kids' tablet (TABLET). Stage 11 lists the order to get there. |
+| BLE pairing, dashboard app | Yes (2026-12-13) | BLE GATT service (ADR-0025) and the `app/` client work on the bench: phone app + Android Auto on the PC emulator. The Venbas only shows it once the app comes from Google Play (ADR-0023). |
 
 ## Connectors: which stage needs which
 
@@ -51,6 +51,12 @@ supply's + lead, the bench twin (ESP unit #2), a few 12 V LEDs or a 12 V/5 W bul
 - [ ] Supply set to **12.0 V, current limit 100 mA** before anything is connected. Raise the
       limit only where a stage says so.
 - [ ] 2 A fuse in the + lead (the same rating as the bike's always-hot ESP feed).
+- [ ] **XY protection menu** (long-press SW): **OPP 30 W, OCP 1.5 A**; OAH / OPH / OHP off (0).
+      These trip separately from the current limit and cut the output with OPP/OCP flashing.
+      Found 2026-12-13: OPP was 5 W and OCP 0.5 A, so 4–5 relay coils at once (about 0.5–1 A)
+      tripped the supply. While USB still powered the ESP, the console kept answering, so the
+      test log looked clean although the relays had lost their power. After a trip: USB out
+      first (back-feed), then clear the fault.
 - [ ] No bike battery on the bench. A battery has no current limit; the bench supply does.
 - [ ] Laptop on battery or a grounded USB port; the USB ground and the 12 V ground meet on the board.
 - [ ] **Never leave USB plugged in with the 12 V supply off.** USB 5 V back-feeds through the ESP's
@@ -242,4 +248,5 @@ need the mainboard.
 | 2026-12-12 | 7a | `run-relay-test.ps1 -Mode leds` (LED + 15 kΩ from +12 V on J2.2, J3.1–J3.4) | 14/14 answered; owner saw each LED alone (fog, grip, spare, aux, master), all on/off, selftest; reset test: AUX dark through boot. ULN ch1 (J2.2) OK after the earlier slip | `[PASS]` |
 | 2026-12-12 | 7b | 5-pin relay as master on J2 (86 → J2.1, 85 → J2.2, 30 → +12, LED on 87, 87a insulated) | `on/off master` click + LED follow; reset with master on: relay drops and stays off through boot | `[PASS]` |
 | 2026-12-12 | 11 | Venbas on the master relay's 87 (master-gated, as on the bike), XY 12 V / 3 A limit | Boots on `on master` in ~30 s to AA maps (mostly Bluetooth/AA connect); stayed up while fog/grip/spare/aux (LEDs) switched 3× with master held on. A loose lead first stopped it booting; repeat with the relay box (7c) loads | `[PASS]` (LED loads) |
+| 2026-12-13 | 7c | Relay box on J3, gated by the master: box black commoned 86 → master 87 (LED on 87 for a visual), 4 coil wires → J3.1–J3.4; box load side (red 30 feeds, purple fused outs, white 87 outs) not connected. XY 12.0 V / 2 A. `run-relay-test.ps1 -Mode box` | 16/16 answered, reset test clean (all off through boot). Owner heard: no box click with master off (gating), each box relay on/off, all 4 drop with the master and pull back in. Runs 1–3: the XY cut out at the all-on steps (12/14) because its protections were set low (**OPP 5 W, OCP 0.5 A**); USB kept the ESP answering, so those logs looked clean. Run 4 with OPP 30 W / OCP 1.5 A / limit 2 A: XY stayed on, all 4 drop with the master (loud, step 13) and pull back in (14), relay 1 heard dropping at the reset test (16). `on all` (master + 4 box coils): **about 0.70 A** at 12 V, idle 65 mA, so about 0.13 A per coil, 8.4 W | `[PASS]` |
 | | | | | `[PASS]` / `[FAIL]` |

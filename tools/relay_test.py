@@ -3,6 +3,8 @@ then drives the ESP console and checks it answered.
 
 Profiles:
   bench  - breadboard: ULN2803 + relay box, yellow LED on master. Clicks only.
+  box    - mainboard bench stage 7c: relay box gated by the master 5-pin relay,
+           including the gating check (no master = no box clicks).
   bike   - on the motorcycle: master relay powers the box, then fog lights,
            heated grips (held long enough to feel warmth), spare, aux.
 
@@ -28,7 +30,7 @@ PROFILES = {
     "bench": {
         "title": "BENCH relay walk-through (ULN2803 + relay box + yellow LED)",
         "precheck": [
-            "USB plugged in first, THEN the 12 V supply.",
+            "12 V supply on FIRST, THEN USB (USB alone back-feeds the 12 V side). USB out before the supply goes off.",
             "Nothing from the +12 rail touches the ESP's 3V3/5V/GPIO pins.",
         ],
         "steps": [
@@ -74,10 +76,41 @@ PROFILES = {
         "reset_channel": ("fog", "FOG LIGHTS"),
     },
 }
+PROFILES["box"] = {
+    "title": "MAINBOARD + RELAY BOX (bench stage 7c): box gated by the master relay",
+    "precheck": [
+        "12 V supply on FIRST (12.0 V, limit 2 A), THEN USB. USB out before the supply goes off.",
+        "Master 5-pin relay on J2 (86 -> J2.1, 85 -> J2.2); its 30 from the fused supply +.",
+        "Relay box: red commoned 86 -> master relay 87; white 85 wires -> J3.1 fog, J3.2 grip,",
+        "  J3.3 spare, J3.4 aux. Box ground to supply GND. 87a of the master: insulated.",
+        "The ESP is reset first, so it starts in SLEEP with everything off.",
+    ],
+    "fresh_boot": True,
+    "steps": [
+        ("on fog",     "GATING CHECK: master is OFF, so the box has no coil power -> NO click", 3.5),
+        ("off fog",    "(still nothing)", 2),
+        ("on master",  "MASTER relay clicks ON -> the box is now powered", 3),
+        ("on fog",     "BOX RELAY 1 (fog)    clicks ON", 3),
+        ("off fog",    "BOX RELAY 1 (fog)    clicks OFF", 2.5),
+        ("on grip",    "BOX RELAY 2 (grip)   clicks ON", 3),
+        ("off grip",   "BOX RELAY 2 (grip)   clicks OFF", 2.5),
+        ("on spare",   "BOX RELAY 3 (spare)  clicks ON", 3),
+        ("off spare",  "BOX RELAY 3 (spare)  clicks OFF", 2.5),
+        ("on aux",     "BOX RELAY 4 (aux)    clicks ON", 3),
+        ("off aux",    "BOX RELAY 4 (aux)    clicks OFF", 2.5),
+        ("on all",     "ALL 4 BOX RELAYS click ON together (master stays on)", 3.5),
+        ("off master", "MASTER clicks OFF -> all 4 box relays DROP with it (gating cuts them)", 3.5),
+        ("on master",  "MASTER back ON -> the 4 box relays pull in again (their enables are still on)", 3.5),
+        ("off all",    "EVERYTHING clicks OFF", 3),
+    ],
+    # fail-OFF at reset with the box powered: fog on, then EN reset
+    "reset_channel": ("fog", "BOX RELAY 1 (fog)"),
+    "reset_with_master": True,
+}
 PROFILES["leds"] = {
     "title": "BENCH LED walk-through (ULN2803 -> one LED per channel, no relay box)",
     "precheck": [
-        "USB plugged in first, THEN the 12 V supply.",
+        "12 V supply on FIRST, THEN USB (USB alone back-feeds the 12 V side). USB out before the supply goes off.",
         "Each LED: +12 -> 15 kOhm -> LED long leg; short leg -> ULN pin.",
         "LED positions: pin 18 MASTER, 17 FOG, 16 GRIP, 15 SPARE, 14 AUX (label them).",
     ],
@@ -169,6 +202,10 @@ def main():
     for n in (3, 2, 1):
         say(f"  starting in {n}...")
         time.sleep(1)
+    if prof.get("fresh_boot") and esp.is_serial:
+        say("  resetting the ESP so it starts in SLEEP with everything off...")
+        esp.reset(6)
+        master_was_on = False
     # The port sat idle while waiting for Enter; wake it before step 1.
     if not esp.sync():
         say("  !! the ESP console isn't answering cleanly - check USB/the cable; continuing anyway")
@@ -183,14 +220,15 @@ def main():
         if do_reset:
             ch, label = prof["reset_channel"]
             say(f"\nSTEP {total:2}/{total}: RESET TEST (fail-OFF)")
-            if a.profile == "bike":
+            with_master = a.profile == "bike" or prof.get("reset_with_master")
+            if with_master:
                 say("         MASTER stays on so the box has power...")
                 esp.send("on master", 0.5)
             say(f"         {label} turns ON and stays on...")
             time.sleep(1.5)
             cmd(f"on {ch}", 3)
             say(f"         ...now the ESP resets: {label} goes OFF once")
-            if a.profile == "bike":
+            if with_master:
                 say("         (MASTER clunks off too),")
             say("         then must stay OFF for the whole boot (about 5 s).")
             time.sleep(1.5)

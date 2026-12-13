@@ -5,12 +5,13 @@
 
 .EXAMPLE
   .\tools\run-relay-test.ps1                    # bench, auto-detect COM port
+  .\tools\run-relay-test.ps1 -Mode box       # mainboard + relay box behind the master relay (stage 7c)
   .\tools\run-relay-test.ps1 -Mode bike
   .\tools\run-relay-test.ps1 -Mode bike -Port socket://bike.local:23
   .\tools\run-relay-test.ps1 -NoReset
 #>
 param(
-    [ValidateSet('bench', 'leds', 'bike')] [string] $Mode = 'bench',
+    [ValidateSet('bench', 'box', 'leds', 'bike')] [string] $Mode = 'bench',
     [string] $Port = 'auto',
     [switch] $NoReset
 )
