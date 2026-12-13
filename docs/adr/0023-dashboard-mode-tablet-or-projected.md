@@ -89,6 +89,12 @@ We will build **one Android app with a `Dashboard mode` setting** with two value
   crash alert). The app uses the **IOT** category.
 - In PROJECTED mode the phone holds BLE to the ESP and the Android Auto link to the screen at
   the same time; this must be verified on the real screen (wireless AA also uses phone Wi-Fi).
+- **Audio goes through the phone, not the screen** (bench-tested 2026-12-13). The Venbas has
+  no headset pairing, so the helmet headset and the XS01 handlebar media remote both pair to
+  the phone. With wireless Android Auto running on the Venbas at the same time, music, Google
+  Maps voice prompts and a phone call all reached the helmet headset. The screen carries the
+  picture only. The same pairing works in TABLET mode, so the setup does not depend on the
+  display. Still open: adding the ESP's BLE link on top, and a ride test.
 - The tablet section of the electrical plan (§10) now describes TABLET mode only; the Galaxy
   Tab Active5 stays the recommendation if a permanent tablet is ever fitted.
 - Follow-on work: the `app/` project (shared core + two front-ends), the GATT contract spec,
