@@ -159,6 +159,12 @@ box is gated as on the bike.
 The second 5-pin relay, wired as on the bike (ADR-0004 amendment, ADR-0018): coil driven by
 the START signal, bulb on **87a** (normally closed), 30 on the "ignition" feed.
 
+Wiring: 86 on the START switch output (same node as J4.2), 85 to GND, 30 on the IGN switch output
+(same node as J4.1), 87a → lamp → GND, **87 insulated** (live while cranking). **Fit a 1N4007
+across the coil, stripe on 86**, unless the relay case shows a built-in diode/resistor: without
+it, the coil's release kick goes negative onto J4.2 and the PC817 LED takes only 6 V reverse
+(see `hardware/mainboard/05-layout-todo.md`, v1.1 notes).
+
 - [ ] IGN switch on, START off: dummy headlight **ON**.
 - [ ] START on (hold): headlight **OFF** (crank cut). Release: back ON.
 - [ ] Unplug the mainboard (or the ESP) entirely: headlight still follows IGN/START. The ESP is

@@ -115,3 +115,14 @@ for the how-to.
 - [ ] Hand-assemble, then run the [bench relay guide](../../docs/bench-relay-guide.html) against
   the real board (relay clicks via ULN, 5 V/3V3 rails at test points, opto inversion).
 - [ ] Fold any rework into a v1.1 note here; promote firm changes to an ADR.
+
+## v1.1 notes (found on the bench)
+- **Reverse protection on the opto inputs (U4 IGN, U5 START).** The PC817 LED takes only 6 V
+  reverse, and J4.1/J4.2 have just R7/R8 (2 kΩ) in series. The START wire also feeds relay
+  coils (our headlight relay, the bike's starter relay). When START is released, the coil kick
+  goes tens to hundreds of volts negative onto J4.2. v1.1: a 1N4148 anti-parallel across each
+  opto LED (U4.1–2, U5.1–2; cathode on pin 1). On v1: fit a 1N4007 across the headlight relay
+  coil (stripe on 86) and check the bike's starter relay (2026-12-13, stage 8 prep).
+- **SENSE_GND (J4.3) is tied to board GND**, so the optos level-shift but do not isolate. It is
+  kept as the sense-return wire next to IGN/START in the harness. Separating it from GND (true
+  isolation) would make J4.3 mandatory; not needed so far.
