@@ -1,7 +1,8 @@
 // ===== ble_link.h — BLE GATT server for the moto-11 app (ADR-0025) =====
 // One service, two characteristics so far:
 //   STATUS   read + notify: the 16-byte snapshot in ble_proto.h (state, Vbus, outputs, crash)
-//   COMMAND  write: rider intents (set OUT1-OUT4 wanted, cancel crash)
+//   COMMAND  write: rider intents (set OUT1-OUT4 wanted, cancel crash, rename bike/outputs)
+//   NAMES    read + notify: the OUT1-OUT4 names (out_names.h), joined by newlines
 // Both need an encrypted, authenticated (passkey) link: the phone asks for the PIN in
 // BLE_PASSKEY (secrets.h) once, then stays bonded. Reserved for later in the same service:
 // CrashFlag, EventRead, EventAck, Config (ADR-0006).

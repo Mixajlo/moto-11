@@ -31,6 +31,7 @@
   | 0005 | EventRead | | reserved (NVS event queue) |
   | 0006 | EventAck | | reserved |
   | 0007 | Config | | reserved (ADR-0013 tunables, ADR-0021 outputs) |
+  | 0008 | **OUTPUT NAMES** | read + notify | yes (2026-12-13) |
 
 - **STATUS is 16 bytes, binary, little-endian, versioned** (`src/ble_proto.h` is the
   reference). It fits the default 20-byte payload, so no MTU negotiation is needed:
@@ -50,6 +51,31 @@
   set once on the bike, not per phone. Default `BIKE_NAME` = **`moto11`** (build flag), for
   anyone building this system. It is separate from `DEVICE_NAME`, which stays the WiFi/OTA
   hostname. Console: `ble name [<text>|reset]`.
+- **Output names** (added 2026-12-13, the naming part of ADR-0021): the four switched outputs
+  are generic **OUT1–OUT4, default names "Relay 1"–"Relay 4"**, because every bike feeds
+  different loads. The rider names them after what they feed.
+  - `04 <1-4> [name]` names an output, with the bike-name rules but up to **34 bytes**: the app
+    lets the rider type **17 characters**, so 17 Cyrillic letters always fit ("Грејач на
+    седиште" is 17 characters, 32 bytes). Output names aren't advertised, so they can be longer
+    than the bike name (which stays 18 bytes for the scan response). The command is then up to
+    36 bytes, so the app **asks for an MTU of 185** on connect (NimBLE accepts up to 255) and
+    refuses a name that wouldn't fit the agreed MTU. Without a name it goes back to "Relay n".
+  - The names are kept on the ESP (NVS namespace `out`, keys `n1`–`n4`, `src/out_names.{h,cpp}`).
+  - **OUTPUT NAMES (0008)** holds all four, joined by newlines (up to 144 bytes with the icons,
+    read with a long read). It notifies on every change; the notification may be cut to the MTU, so the
+    app treats it as "changed" and reads the value again. Older firmware lacks 0008; the
+    app then shows the defaults.
+  - The phone, tablet, Android Auto and the link notification all show these names.
+  - Console: `out`, `out name <1-4> <text|reset>`. `on/off/toggle` also accept `out1`–`out4`
+    and single-word names.
+  - **Icons** (same day): each output also has one of **6 icons**, drawn like dashboard
+    symbols: 0 switch (default), 1 fog lights (lamp + wavy line), 2 heated grips, 3 heated seat,
+    4 charging (battery + bolt), 5 aux lights (high-beam symbol). `05 <1-4> <0-5>` sets it;
+    the ESP stores only the number (NVS keys `i1`–`i4`) and the app draws it. OUTPUT NAMES
+    carries the four icon digits as a 5th newline-separated part; an app that
+    knows only names ignores it. Console: `out icon <1-4> <switch|fog|grips|seat|charger|light>`.
+  - Names and icons are labels only. What an output *does* (engine-only, shed order) is still
+    the fixed per-relay policy until the rest of ADR-0021 is built.
 - **Security:** every characteristic needs an **encrypted, authenticated link**: LE Secure
   Connections, bonding, MITM with a **fixed 6-digit passkey** (`BLE_PASSKEY` in the gitignored
   `secrets.h`). A phone types it once, then stays bonded. A failed pairing is disconnected.

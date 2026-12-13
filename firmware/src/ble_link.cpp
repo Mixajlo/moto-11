@@ -13,6 +13,7 @@
 #include "supervisor.h"
 #include "sensors.h"
 #include "motion.h"
+#include "out_names.h"
 
 #ifndef BLE_PASSKEY
 #error "Add  #define BLE_PASSKEY 123456  (your own 6 digits) to include/secrets.h - see secrets.h.example"
@@ -27,6 +28,7 @@ namespace {
 const char* UUID_SERVICE = "6d6f7431-0001-4f0b-9a3c-2b1e5d7c8a90";
 const char* UUID_STATUS  = "6d6f7431-0002-4f0b-9a3c-2b1e5d7c8a90";
 const char* UUID_COMMAND = "6d6f7431-0003-4f0b-9a3c-2b1e5d7c8a90";
+const char* UUID_NAMES   = "6d6f7431-0008-4f0b-9a3c-2b1e5d7c8a90";   // OUT1-OUT4 names
 
 constexpr uint32_t BUILD_EVERY_MS  = 250;    // re-sample the status this often
 constexpr uint32_t NOTIFY_MIN_MS   = 500;    // at most 2 notifications/s on changes
@@ -34,6 +36,8 @@ constexpr uint32_t NOTIFY_KEEP_MS  = 5000;   // and one every 5 s even if nothin
 
 NimBLEServer*         server   = nullptr;
 NimBLECharacteristic* chStatus = nullptr;
+NimBLECharacteristic* chNames  = nullptr;
+uint32_t              namesVer = 0;   // OutNames.version() last published
 
 QueueHandle_t cmdQueue = nullptr;   // decoded commands, BLE task -> loop()
 
@@ -128,7 +132,25 @@ bleproto::Status snapshot(uint32_t now) {
   return s;
 }
 
-const char* relayLabel(uint8_t i) { return Relays.name(static_cast<RelayId>(i)); }
+const char* relayLabel(uint8_t i) {
+  const char* n = OutNames.get(i);
+  return n ? n : Relays.name(static_cast<RelayId>(i));
+}
+
+// Put the current OUT1-OUT4 names in the NAMES characteristic; notify = tell subscribers.
+void publishNames(bool notify) {
+  const char* names[bleproto::OUTPUT_COUNT];
+  uint8_t icons[bleproto::OUTPUT_COUNT];
+  for (uint8_t i = 0; i < bleproto::OUTPUT_COUNT; i++) {
+    names[i] = OutNames.get(bleproto::OUTPUT_FIRST + i);
+    icons[i] = OutNames.icon(bleproto::OUTPUT_FIRST + i);
+  }
+  uint8_t buf[bleproto::NAMES_MAX_LEN];
+  size_t n = bleproto::encodeNames(names, icons, buf, sizeof(buf));
+  chNames->setValue(buf, n);
+  namesVer = OutNames.version();
+  if (notify) chNames->notify();   // may be cut to the MTU: the app reads the full value again
+}
 
 }  // namespace
 
@@ -174,6 +196,11 @@ void BleLink::begin(const char* defaultName) {
       UUID_COMMAND,
       NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
   chCmd->setCallbacks(&commandCb);   // not owned/deleted by NimBLE
+  chNames = svc->createCharacteristic(
+      UUID_NAMES,
+      NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN |
+      NIMBLE_PROPERTY::NOTIFY);
+  publishNames(false);
 
   uint8_t buf[bleproto::STATUS_LEN];
   bleproto::encodeStatus(snapshot(millis()), buf);
@@ -275,6 +302,12 @@ void BleLink::update() {
     } else if (c.op == bleproto::OP_SET_NAME) {
       LOGI("BLE: rename to \"%s\"", c.name);
       setName(c.name);
+    } else if (c.op == bleproto::OP_SET_OUT_NAME) {
+      if (c.name[0]) { LOGI("BLE: name OUT%u \"%s\"", c.output, c.name); OutNames.set(c.output, c.name); }
+      else           { LOGI("BLE: reset OUT%u name", c.output); OutNames.reset(c.output); }
+    } else if (c.op == bleproto::OP_SET_OUT_ICON) {
+      LOGI("BLE: OUT%u icon %s", c.output, OutputNames::iconName(c.icon));
+      OutNames.setIcon(c.output, c.icon);
     } else if (c.op == bleproto::OP_CRASH_CANCEL) {
       LOGI("BLE: crash cancel");
       Motion.cancelCrash(now);
@@ -282,6 +315,9 @@ void BleLink::update() {
     lastBuild_ = 0;   // show the result straight away
     lastNotify_ = now - NOTIFY_MIN_MS;
   }
+
+  // Names changed (app or console): publish and tell the app to re-read them.
+  if (OutNames.version() != namesVer) publishNames(connected() > 0);
 
   if (lastBuild_ == 0 || now - lastBuild_ >= BUILD_EVERY_MS) {
     lastBuild_ = now ? now : 1;

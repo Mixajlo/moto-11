@@ -62,8 +62,8 @@ uint8_t degToU8(float deg) {
   return static_cast<uint8_t>(deg + 0.5f);
 }
 
-bool validName(const uint8_t* s, size_t len) {
-  if (!s || len == 0 || len > NAME_MAX_BYTES) return false;
+bool validName(const uint8_t* s, size_t len, size_t maxBytes) {
+  if (!s || len == 0 || len > maxBytes) return false;
   if (s[0] == ' ' || s[len - 1] == ' ') return false;
   for (size_t i = 0; i < len; i++) {
     if (s[i] < 0x20 || s[i] == 0x7F) return false;
@@ -90,9 +90,42 @@ bool decodeCommand(const uint8_t* b, size_t len, Command& c) {
       memcpy(c.name, b + 1, len - 1);
       c.name[len - 1] = '\0';
       return true;
+    case OP_SET_OUT_NAME:
+      if (len < 2 || b[1] < OUTPUT_FIRST || b[1] > OUTPUT_LAST) return false;
+      c.output = b[1];
+      if (len == 2) return true;                       // no name: reset to the default
+      if (!validName(b + 2, len - 2, OUT_NAME_MAX_BYTES)) return false;
+      memcpy(c.name, b + 2, len - 2);
+      c.name[len - 2] = '\0';
+      return true;
+    case OP_SET_OUT_ICON:
+      if (len != 3 || b[1] < OUTPUT_FIRST || b[1] > OUTPUT_LAST || b[2] >= ICON_COUNT) return false;
+      c.output = b[1];
+      c.icon = b[2];
+      return true;
     default:
       return false;
   }
+}
+
+size_t encodeNames(const char* const names[OUTPUT_COUNT], const uint8_t icons[OUTPUT_COUNT],
+                   uint8_t* buf, size_t cap) {
+  size_t n = 0;
+  for (uint8_t i = 0; i < OUTPUT_COUNT; i++) {
+    const char* s = names[i] ? names[i] : "";
+    size_t l = strlen(s);
+    if (n + l + (i ? 1 : 0) > cap) return 0;
+    if (i) buf[n++] = static_cast<uint8_t>(NAMES_SEP);
+    memcpy(buf + n, s, l);
+    n += l;
+  }
+  if (n + 1 + OUTPUT_COUNT > cap) return 0;
+  buf[n++] = static_cast<uint8_t>(NAMES_SEP);
+  for (uint8_t i = 0; i < OUTPUT_COUNT; i++) {
+    uint8_t ic = icons ? icons[i] : 0;
+    buf[n++] = static_cast<uint8_t>('0' + (ic < ICON_COUNT ? ic : 0));
+  }
+  return n;
 }
 
 }  // namespace bleproto

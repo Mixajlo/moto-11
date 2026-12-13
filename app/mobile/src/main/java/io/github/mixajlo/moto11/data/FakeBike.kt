@@ -6,6 +6,21 @@ import android.os.Looper
 /** Supervisor states, same names as the firmware (ADR-0012). */
 enum class BikeState { SLEEP, ARMED, RUNNING, POWERED, OFF_DELAY }
 
+/** One switched output (OUT1-OUT4, ADR-0021): its user name and what the ESP reports. */
+data class Output(
+    val number: Int,        // 1-4
+    val name: String,       // set on the ESP; "Relay <n>" until renamed
+    val on: Boolean,
+    val wanted: Boolean,
+    val icon: OutputIcon = OutputIcon.SWITCH,   // picked by the rider, stored on the ESP
+) {
+    /** The rider wants it, but the ESP holds it off (engine not running, charging low...). */
+    val waiting get() = wanted && !on
+}
+
+/** Default output name, same as the firmware (out_names.cpp). */
+fun defaultOutputName(n: Int) = "Relay $n"
+
 /**
  * What a screen shows: from the ESP's BLE STATUS characteristic (ble/StatusCodec.kt), or
  * made up by FakeBike in demo mode.
@@ -14,10 +29,7 @@ data class BikeStatus(
     val vbusVolts: Float,
     val state: BikeState,
     val chargeMarginal: Boolean,
-    val fogWanted: Boolean,
-    val fogOn: Boolean,
-    val gripsWanted: Boolean,
-    val gripsOn: Boolean,
+    val outputs: List<Output>,          // OUT1-OUT4, in order
     val alert: String?,
     val crashPending: Boolean = false,   // crash cancel window running: offer "Cancel"
     val benchSim: Boolean = false,       // the ESP runs on simulated sensors (bench)
@@ -28,8 +40,9 @@ data class BikeStatus(
  *
  * It mirrors the firmware rules so the screens behave as they will for real:
  * the app only records what the rider *wants*; what is actually on is decided here
- * ("the ESP"), e.g. grips are engine-only and are shed first when charging is low
- * (ADR-0019 / ADR-0021). The real app replaces this object with a BLE client and
+ * ("the ESP"): OUT2 is engine-only and is shed first when charging is low, as the
+ * firmware's default per-output policy (ADR-0019 / ADR-0021). Names are generic and
+ * renameable, like on the real bike. The real app replaces this object with a BLE client and
  * never applies these rules itself (ADR-0001: the ESP decides, screens only render).
  *
  * All calls and listener callbacks happen on the main thread.
@@ -42,8 +55,9 @@ object FakeBike {
 
     private var engineRunning = true
     private var lowCharge = false
-    private var fogWanted = false
-    private var gripsWanted = false
+    private val wanted = BooleanArray(4)
+    private val names = Array(4) { defaultOutputName(it + 1) }
+    private val icons = Array(4) { OutputIcon.SWITCH }
     private var tick = 0
 
     var status: BikeStatus = compute()
@@ -69,8 +83,12 @@ object FakeBike {
     }
 
     // Rider requests ("wants"). On the real bike these become BLE writes to the ESP.
-    fun requestFog(on: Boolean) { fogWanted = on; publish() }
-    fun requestGrips(on: Boolean) { gripsWanted = on; publish() }
+    fun request(output: Int, on: Boolean) { wanted[output - 1] = on; publish() }
+    fun rename(output: Int, name: String?) {
+        names[output - 1] = name ?: defaultOutputName(output)
+        publish()
+    }
+    fun setIcon(output: Int, icon: OutputIcon) { icons[output - 1] = icon; publish() }
 
     // Simulation controls (phone screen only).
     fun setEngineRunning(running: Boolean) { engineRunning = running; publish() }
@@ -92,20 +110,22 @@ object FakeBike {
         val wobble = ((tick % 5) - 2) * 0.05f
         val state = if (engineRunning) BikeState.RUNNING else BikeState.POWERED
         val marginal = engineRunning && lowCharge
-        val gripsOn = gripsWanted && engineRunning && !marginal
+        val on = BooleanArray(4) { i ->
+            when (i + 1) {
+                2 -> wanted[i] && engineRunning && !marginal   // engine-only, shed first
+                else -> wanted[i]   // (OUT1 is shed only after 30 s more: not simulated)
+            }
+        }
         val alert = when {
             marginal -> "Charging low"
-            gripsWanted && !engineRunning -> "Grips wait for the engine"
+            wanted[1] && !engineRunning -> "${names[1]} waits for the engine"
             else -> null
         }
         return BikeStatus(
             vbusVolts = base + wobble,
             state = state,
             chargeMarginal = marginal,
-            fogWanted = fogWanted,
-            fogOn = fogWanted,
-            gripsWanted = gripsWanted,
-            gripsOn = gripsOn,
+            outputs = List(4) { Output(it + 1, names[it], on[it], wanted[it], icons[it]) },
             alert = alert,
         )
     }

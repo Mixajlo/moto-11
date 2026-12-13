@@ -1,6 +1,7 @@
 # 21. Generic outputs OUT1–OUT4 with per-output config; crank detection by START or voltage dip
 
-- Status: Accepted (agreed 2026-11-10 / 2026-11-12; firmware not yet implemented)
+- Status: Accepted (agreed 2026-11-10 / 2026-11-12). **Names built 2026-12-13** (see the
+  amendment at the end); the per-output behaviour config and crank detection are not built yet.
 - Date: 2026-11-18
 - Deciders: Miki
 - Amends: [ADR-0019](0019-load-manager-shed-policy.md). Related: [ADR-0016](0016-button-wiring-and-runtime-mapping.md), [ADR-0018](0018-five-channel-relay-drive.md), [ADR-0022](0022-pwm-expansion-board.md)
@@ -105,3 +106,19 @@
 - **Remember grips across key-off:** convenient on a cold week, but a forgotten grip request
   comes back silently on the next ride. On demand is clearer.
 - **Rename the RelayId order:** would force an NVS migration of the button mappings for no gain.
+
+## Amendment 2026-12-13: names first, neutral defaults
+- The owner asked for the outputs to be generic in the app as well: not everyone uses the same
+  relay for the same load. So the `name` field was built first, on its own.
+- **Default names are neutral: "Relay 1"–"Relay 4"** (not fog/grips as in the table above). The
+  rider names them in the app (Settings > Outputs) or the console (`out name <1-4> <text>`).
+- Stored on the ESP (`src/out_names.{h,cpp}`, NVS `out`), sent to the app over BLE (ADR-0025:
+  command `04`, OUTPUT NAMES characteristic `0008`). Phone, tablet, Android Auto and the
+  notification all show them. The console also accepts `out1`–`out4` and single-word names.
+- The **behaviour defaults stay as in the table** (OUT2 engine-only and shed first, OUT1 shed
+  second) until `engineOnly` / `shed` / `crank` / `default` become per-output config. Until
+  then a builder should wire the heated load to OUT2 and the fog lights to OUT1.
+- Each output also gets **one of 6 icons** (switch, fog lights, heated grips, heated seat,
+  charger, light bulb), picked in the same dialog as the name and stored on the ESP as a number.
+- The app's car screen drops its Engine tile: the engine state moves into the title, so the four
+  outputs, alert and battery still fit one screen (6 tiles).

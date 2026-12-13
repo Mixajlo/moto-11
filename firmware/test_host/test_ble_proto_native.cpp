@@ -109,11 +109,69 @@ static void testRename() {
   CHECK(decodeCommand(utf8, sizeof(utf8), c) && std::strlen(c.name) == 6, "UTF-8 letters allowed");
 }
 
+static void testOutputNames() {
+  Command c;
+  const uint8_t fog[] = { 0x04, 1, 'F', 'o', 'g' };
+  CHECK(decodeCommand(fog, sizeof(fog), c) && c.op == OP_SET_OUT_NAME && c.output == 1 &&
+        std::strcmp(c.name, "Fog") == 0, "04 1 'Fog' names OUT1");
+  const uint8_t reset[] = { 0x04, 4 };
+  CHECK(decodeCommand(reset, sizeof(reset), c) && c.output == 4 && c.name[0] == 0,
+        "04 4 without a name = reset OUT4");
+  const uint8_t master[] = { 0x04, 0, 'x' };
+  const uint8_t out5[] = { 0x04, 5, 'x' };
+  CHECK(!decodeCommand(master, 3, c) && !decodeCommand(out5, 3, c), "only OUT1-OUT4 can be named");
+  const uint8_t bare[] = { 0x04 };
+  CHECK(!decodeCommand(bare, 1, c), "04 needs an output");
+  uint8_t max[2 + OUT_NAME_MAX_BYTES];
+  max[0] = 0x04; max[1] = 2;
+  std::memset(max + 2, 'x', OUT_NAME_MAX_BYTES);
+  CHECK(decodeCommand(max, sizeof(max), c) && std::strlen(c.name) == OUT_NAME_MAX_BYTES,
+        "34-byte output name accepted (longer than the 18-byte bike name)");
+  uint8_t over[3 + OUT_NAME_MAX_BYTES];
+  over[0] = 0x04; over[1] = 2;
+  std::memset(over + 2, 'x', OUT_NAME_MAX_BYTES + 1);
+  CHECK(!decodeCommand(over, sizeof(over), c), "35-byte output name rejected");
+  // "Грејач на седиште": 17 characters = 15 Cyrillic (2 bytes) + 2 spaces = 32 bytes.
+  const char* seatName = "\xD0\x93\xD1\x80\xD0\xB5\xD1\x98\xD0\xB0\xD1\x87 \xD0\xBD\xD0\xB0 "
+                     "\xD1\x81\xD0\xB5\xD0\xB4\xD0\xB8\xD1\x88\xD1\x82\xD0\xB5";
+  uint8_t cyr[2 + 40];
+  cyr[0] = 0x04; cyr[1] = 3;
+  size_t sl = std::strlen(seatName);
+  std::memcpy(cyr + 2, seatName, sl);
+  CHECK(sl == 32 && decodeCommand(cyr, 2 + sl, c) && std::strcmp(c.name, seatName) == 0,
+        "Macedonian 'heated seat' (17 characters, 32 bytes) fits");
+  uint8_t bike[1 + OUT_NAME_MAX_BYTES];
+  bike[0] = 0x03;
+  std::memset(bike + 1, 'x', OUT_NAME_MAX_BYTES);
+  CHECK(!decodeCommand(bike, sizeof(bike), c), "the bike name stays at 18 bytes");
+  const uint8_t trail[] = { 0x04, 1, 'a', ' ' };
+  CHECK(!decodeCommand(trail, sizeof(trail), c), "output name: same rules as the bike name");
+
+  const char* names[OUTPUT_COUNT] = { "Fog", "Grips", "Relay 3", "Relay 4" };
+  const uint8_t icons[OUTPUT_COUNT] = { 1, 2, 0, 9 };   // 9 is out of range -> sent as 0
+  uint8_t buf[NAMES_MAX_LEN];
+  size_t n = encodeNames(names, icons, buf, sizeof(buf));
+  CHECK(n == 30 && std::memcmp(buf, "Fog\nGrips\nRelay 3\nRelay 4\n1200", 30) == 0,
+        "names, then icon digits, joined by newlines");
+  CHECK(encodeNames(names, icons, buf, 27) == 0, "too small a buffer -> 0");
+  CHECK(NAMES_MAX_LEN == 144, "4 x 34 bytes + 4 separators + 4 icon digits");
+
+  const uint8_t seat[] = { 0x05, 3, 3 };
+  CHECK(decodeCommand(seat, sizeof(seat), c) && c.op == OP_SET_OUT_ICON && c.output == 3 && c.icon == 3,
+        "05 3 3 = OUT3 icon heated seat");
+  const uint8_t badIcon[] = { 0x05, 1, 6 };
+  const uint8_t badOut[] = { 0x05, 0, 1 };
+  const uint8_t shortIcon[] = { 0x05, 1 };
+  CHECK(!decodeCommand(badIcon, 3, c) && !decodeCommand(badOut, 3, c) && !decodeCommand(shortIcon, 2, c),
+        "icon 6, master, or a missing icon is rejected");
+}
+
 int main() {
   testStatusLayout();
   testHelpers();
   testCommands();
   testRename();
+  testOutputNames();
   std::printf("ble proto: %d checks, %d failed\n", g_count, g_fail);
   return g_fail ? 1 : 0;
 }

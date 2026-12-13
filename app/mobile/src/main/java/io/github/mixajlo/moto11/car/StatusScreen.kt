@@ -25,11 +25,13 @@ import java.util.Locale
 /**
  * The bike status on the Android Auto screen (ADR-0023, PROJECTED mode), as a grid of tiles:
  *
- *   Engine | Fog | Grips | Alert | Battery   (battery last: the bars have a voltmeter)
+ *   OUT1 | OUT2 | OUT3 | OUT4 | Alert | Battery   (battery last: the bars have a voltmeter)
  *
+ * The output tiles carry the names the rider gave them on the ESP ("Relay 1" until renamed).
+ * The engine state is in the title, since it is information and not a button.
  * Android Auto has no free layout and a pane can't do columns, so this uses the grid template:
- * the tiles sit side by side (no scrolling on a wide, low screen), and a tile can be tapped,
- * so Fog and Grips are their own buttons and no separate button bar takes space.
+ * the tiles sit side by side, and a tile can be tapped, so each output is its own button and
+ * no separate button bar takes space.
  * During a crash countdown the Alert tile becomes "CANCEL CRASH".
  *
  * Colourblind-safe: every tile has its own icon shape and says its state in words; nothing
@@ -77,23 +79,28 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
 
         val canSend = v.live || v.source == Source.DEMO
         val list = ItemList.Builder()
-            .addItem(tile(R.drawable.ic_tile_engine,
-                s.state.name, if (s.benchSim) "bench sim" else "engine"))
-            .addItem(tile(R.drawable.ic_tile_fog,
-                "Fog ${outText(s.fogOn, s.fogWanted)}", tapHint(s.fogWanted, canSend),
-                if (canSend) ({ Bike.requestFog(!s.fogWanted) }) else null))
-            .addItem(tile(R.drawable.ic_tile_grips,
-                "Grips ${outText(s.gripsOn, s.gripsWanted)}", tapHint(s.gripsWanted, canSend),
-                if (canSend) ({ Bike.requestGrips(!s.gripsWanted) }) else null))
-            .addItem(alertTile(s, canSend))
-            // Last: the bike has its own voltmeter on the bars, so this is the least needed tile.
-            .addItem(tile(R.drawable.ic_tile_battery,
-                String.format(Locale.US, "%.1f V", s.vbusVolts), chargeText(s)))
-            .build()
+        // One tile per output, under the rider's own name (ADR-0021).
+        s.outputs.forEach { o ->
+            list.addItem(tile(o.icon.drawable,
+                "${o.name} ${outText(o.on, o.wanted)}", tapHint(o.wanted, canSend),
+                if (canSend) ({ Bike.requestOutput(o.number, !o.wanted) }) else null))
+        }
+        list.addItem(alertTile(s, canSend))
+        // Last: the bike has its own voltmeter on the bars, so this is the least needed tile.
+        list.addItem(tile(R.drawable.ic_tile_battery,
+            String.format(Locale.US, "%.1f V", s.vbusVolts), chargeText(s)))
 
         @Suppress("DEPRECATION")
-        return t.setSingleList(list).build()
+        return t.setSingleList(list.build()).build()
     }
+
+    /** Engine state is information, not a button, so it rides in the title instead of a tile. */
+    private fun engineText(s: BikeStatus) = when (s.state) {
+        BikeState.RUNNING -> "engine running"
+        BikeState.POWERED, BikeState.ARMED -> "engine off"
+        BikeState.OFF_DELAY -> "key off"
+        BikeState.SLEEP -> "asleep"
+    } + if (s.benchSim) " (bench sim)" else ""
 
     private fun alertTile(s: BikeStatus, canSend: Boolean): GridItem =
         if (s.crashPending) {
@@ -103,11 +110,14 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             tile(R.drawable.ic_tile_alert, s.alert ?: "No alerts", "alerts")
         }
 
-    private fun title(v: BikeView) = when {
-        v.source == Source.DEMO -> "${v.name} (demo data)"
-        v.live -> v.name                                 // connected: just the bike's name
-        v.status != null -> "${v.name} · ${v.link}"   // last known values, link down
-        else -> v.name
+    private fun title(v: BikeView): String {
+        val engine = v.status?.let { " · ${engineText(it)}" } ?: ""
+        return when {
+            v.source == Source.DEMO -> "${v.name}$engine (demo)"
+            v.live -> "${v.name}$engine"                      // connected: name + engine state
+            v.status != null -> "${v.name} · ${v.link}"   // last known values, link down
+            else -> v.name
+        }
     }
 
     private fun tile(icon: Int, title: String, text: String, onClick: (() -> String?)? = null): GridItem {

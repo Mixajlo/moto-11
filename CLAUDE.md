@@ -164,7 +164,13 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
 - BLE app link (`src/ble_link.{h,cpp}`, wire format `src/ble_proto.{h,cpp}`, ADR-0025): NimBLE
   2.x GATT server, one service `6d6f7431-0001-…`, STATUS (16 bytes, read + notify, on change
   ≤ 2/s + 5 s keep-alive) and COMMAND (`01 <1-4> <0|1>` = want OUTn via the load manager, never
-  master; `02` = crash cancel; `03 <name>` = rename the bike, ≤ 18 bytes). Encrypted + bonded
+  master; `02` = crash cancel; `03 <name>` = rename the bike, ≤ 18 bytes; `04 <1-4> [name]` =
+  name an output, none = reset; `05 <1-4> <0-5>` = output icon) and OUTPUT NAMES (`…0008`,
+  read + notify, the 4 names + 4 icon digits joined by newlines). Outputs are generic OUT1–OUT4,
+  default "Relay 1"–"Relay 4", named by the rider (≤ 34 bytes, app caps at 17 characters, so
+  Cyrillic fits; the app asks for MTU 185), each with one of 6 icons (switch, fog, grips, seat,
+  charging, aux light) (`src/out_names.{h,cpp}`, NVS `out`; console `out`,
+  `out name <1-4> <text|reset>`, `out icon <1-4> <icon>`). Encrypted + bonded
   with the fixed passkey `BLE_PASSKEY` in `secrets.h`. Callbacks only queue; `loop()` applies.
   Bike name: NVS, default `BIKE_NAME` = `moto11` (not `DEVICE_NAME`, which stays the WiFi/OTA
   host), advertised + GAP Device Name, shown by the app. Console: `ble`, `ble unpair`,

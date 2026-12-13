@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Output icon: aux / driving lights, the dashboard high-beam symbol: lamp facing left with
+     straight light lines. White; tinted where used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15,5A7,7 0 0,1 15,19Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M12.5,6.5H3M12.5,10.2H3M12.5,13.8H3M12.5,17.5H3" />
+</vector>

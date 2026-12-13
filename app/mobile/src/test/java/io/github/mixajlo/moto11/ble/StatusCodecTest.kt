@@ -1,6 +1,7 @@
 package io.github.mixajlo.moto11.ble
 
 import io.github.mixajlo.moto11.data.BikeState
+import io.github.mixajlo.moto11.data.OutputIcon
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,8 +37,9 @@ class StatusCodecTest {
         val s = StatusCodec.toStatus(StatusCodec.decode(reference)!!)
         assertEquals(BikeState.RUNNING, s.state)
         assertEquals(14.123f, s.vbusVolts, 0.0005f)
-        assertTrue(s.fogOn && s.fogWanted)
-        assertTrue(s.gripsWanted && !s.gripsOn)
+        assertTrue(s.outputs[0].on && s.outputs[0].wanted)
+        assertTrue(s.outputs[1].waiting)
+        assertEquals(listOf("Relay 1", "Relay 2", "Relay 3", "Relay 4"), s.outputs.map { it.name })
         assertTrue(s.crashPending)
         assertTrue(s.benchSim)
         assertEquals("CRASH alert in 258 s", s.alert)   // crash outranks the held grips
@@ -49,16 +51,18 @@ class StatusCodecTest {
             bytes(0x01, 0x00, 0x70, 0x30, 0x10, 0x02, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0x01))!!)
         assertEquals(BikeState.SLEEP, s.state)
         assertEquals(12.4f, s.vbusVolts, 0.0005f)
-        assertTrue(s.fogOn && s.fogWanted)
-        assertFalse(s.gripsOn || s.gripsWanted)
+        assertTrue(s.outputs[0].on && s.outputs[0].wanted)
+        assertFalse(s.outputs[1].on || s.outputs[1].wanted)
         assertNull(s.alert)
     }
 
     @Test fun gripsWaitingForTheEngine() {
         val s = StatusCodec.toStatus(StatusCodec.decode(
-            bytes(1, 3, 0x38, 0x31, 0x01, 0x01, 0x05, 0x04, 0, 0, 0, 0, 0, 0, 0, 0))!!)
+            bytes(1, 3, 0x38, 0x31, 0x01, 0x01, 0x05, 0x04, 0, 0, 0, 0, 0, 0, 0, 0))!!,
+            StatusCodec.Labels(listOf("Fog", "Grips", "Relay 3", "Relay 4"), listOf(1, 2, 0, 0)))
+        assertEquals(OutputIcon.GRIPS, s.outputs[1].icon)
         assertEquals(BikeState.POWERED, s.state)
-        assertEquals("Grips wait for the engine", s.alert)
+        assertEquals("Grips waits for the engine", s.alert)   // uses the rider's own name
     }
 
     @Test fun rejectsShortOrNewerFormats() {
@@ -68,8 +72,8 @@ class StatusCodecTest {
     }
 
     @Test fun commandsMatchTheFirmware() {
-        assertArrayEquals(bytes(1, 1, 1), StatusCodec.setOutput(StatusCodec.OUT_FOG, true))
-        assertArrayEquals(bytes(1, 2, 0), StatusCodec.setOutput(StatusCodec.OUT_GRIPS, false))
+        assertArrayEquals(bytes(1, 1, 1), StatusCodec.setOutput(1, true))
+        assertArrayEquals(bytes(1, 2, 0), StatusCodec.setOutput(2, false))
         assertArrayEquals(bytes(2), StatusCodec.crashCancel())
     }
 
@@ -90,6 +94,48 @@ class StatusCodecTest {
         assertTrue(StatusCodec.nameProblem("") != null)
         assertTrue(StatusCodec.nameProblem(" a") != null)
         assertTrue(StatusCodec.nameProblem("a\nb") != null)
+    }
+
+    @Test fun outputNamesMatchTheFirmware() {
+        // Same bytes as testOutputNames() in the firmware host test.
+        assertArrayEquals(bytes(4, 1, 'F'.code, 'o'.code, 'g'.code), StatusCodec.renameOutput(1, "Fog"))
+        assertArrayEquals(bytes(4, 4), StatusCodec.renameOutput(4, null))   // reset
+        assertArrayEquals(bytes(4, 3), StatusCodec.renameOutput(3, "  "))   // blank = reset
+        val sep = StatusCodec.NAMES_SEP
+        // Same value as encodeNames() in the firmware host test (icon 9 was sent as 0).
+        val value = "Fog${sep}Grips${sep}Relay 3${sep}Relay 4${sep}1200"
+        val l = StatusCodec.decodeLabels(value.toByteArray(Charsets.UTF_8))
+        assertEquals(listOf("Fog", "Grips", "Relay 3", "Relay 4"), l.names)
+        assertEquals(listOf(1, 2, 0, 0), l.icons)
+        assertEquals(value, StatusCodec.encodeLabels(l))                            // kept on the phone
+        assertEquals(StatusCodec.Labels.DEFAULT, StatusCodec.decodeLabels(null))
+        // Names-only value (firmware before icons): icons default to the switch.
+        assertEquals(listOf(0, 0, 0, 0),
+            StatusCodec.decodeLabels("A${sep}B${sep}C${sep}D".toByteArray(Charsets.UTF_8)).icons)
+        assertEquals(listOf("Seat ★", "Relay 2", "Relay 3", "Relay 4"),          // short / empty parts
+            StatusCodec.decodeLabels("Seat ★$sep".toByteArray(Charsets.UTF_8)).names)
+        assertEquals(listOf(3, 0, 0, 0),                                         // bad digits -> 0
+            StatusCodec.decodeLabels("a${sep}b${sep}c${sep}d${sep}3x9".toByteArray(Charsets.UTF_8)).icons)
+        assertArrayEquals(bytes(5, 3, 3), StatusCodec.setOutputIcon(3, OutputIcon.SEAT.id))
+    }
+
+    @Test fun macedonianOutputNames() {
+        assertNull(StatusCodec.outputNameProblem("Грејач на седиште"))          // 17 chars, 32 bytes
+        assertNull(StatusCodec.outputNameProblem("Ж".repeat(17)))               // 34 bytes: the max
+        assertTrue(StatusCodec.outputNameProblem("Ж".repeat(18)) != null)       // 18 characters
+        assertTrue(StatusCodec.outputNameProblem("🏍".repeat(9)) != null)       // 9 chars, 36 bytes
+        assertTrue(StatusCodec.nameProblem("Грејач на седиште") != null)        // the bike name stays 18 bytes
+        assertEquals(34, StatusCodec.renameOutput(1, "Ж".repeat(16)).size + 0)  // 04 01 + 32 bytes
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun iconOutOfRange() {
+        StatusCodec.setOutputIcon(1, 6)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun masterHasNoName() {
+        StatusCodec.renameOutput(0, "x")
     }
 
     @Test(expected = IllegalArgumentException::class)

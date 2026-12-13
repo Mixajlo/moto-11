@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Output icon: charging, drawn as a vehicle battery (two terminals) with a lightning bolt.
+     White; tinted where used. The bolt is cut out of the battery body (evenOdd). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- terminals -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4.5,4.5h4v2.5h-4zM15.5,4.5h4v2.5h-4z" />
+    <!-- body with the bolt cut out -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M2,7h20v13H2zM13.5,8.5L8.5,14.6h3.2l-1.2,4.4l5,-6.1h-3.2z" />
+</vector>

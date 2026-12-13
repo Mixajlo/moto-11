@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android Auto tile icon (StatusScreen). White; the car host tints it. -->
+<!-- Front fog light, the dashboard symbol: lamp facing left, light lines angled down, a wavy line
+     (the fog) through them. White; the car host / Compose tints it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M14,5A7,7 0 0,1 14,19ZM2,7h9v2H2zM2,11h9v2H2zM2,15h9v2H2z" />
+    <!-- lamp -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15,5A7,7 0 0,1 15,19Z" />
+    <!-- light lines, angled down -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M12.5,7.5L3,9.5M12.5,12L3,14M12.5,16.5L3,18.5" />
+    <!-- fog: wavy line across the light -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M8,4.5c-1.6,1.7 1.6,3.3 0,5c-1.6,1.7 1.6,3.3 0,5c-1.6,1.7 1.6,3.3 0,5" />
 </vector>

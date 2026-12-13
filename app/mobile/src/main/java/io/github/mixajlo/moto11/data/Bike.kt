@@ -70,8 +70,22 @@ object Bike {
     }
 
     // Rider requests. Return a short reason when they can't be sent, else null.
-    fun requestFog(on: Boolean): String? = request(StatusCodec.OUT_FOG, on) { FakeBike.requestFog(on) }
-    fun requestGrips(on: Boolean): String? = request(StatusCodec.OUT_GRIPS, on) { FakeBike.requestGrips(on) }
+    /** Rider wants OUTn (1-4) on/off; the ESP still decides (it may show "waiting"). */
+    fun requestOutput(output: Int, on: Boolean): String? = request(output, on) { FakeBike.request(output, on) }
+
+    /** Name OUTn; null/blank = back to "Relay n". Stored on the ESP (demo: in the demo bike). */
+    fun renameOutput(output: Int, name: String?): String? {
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != null) StatusCodec.outputNameProblem(clean)?.let { return it }
+        if (view.source == Source.DEMO) { FakeBike.rename(output, clean); return null }
+        return BleBike.renameOutput(output, clean)
+    }
+
+    /** Pick OUTn's icon. Stored on the ESP (demo: in the demo bike). */
+    fun setOutputIcon(output: Int, icon: OutputIcon): String? {
+        if (view.source == Source.DEMO) { FakeBike.setIcon(output, icon); return null }
+        return BleBike.setOutputIcon(output, icon.id)
+    }
 
     /** Rename the bike; stored on the ESP. Null = sent, else why not. */
     fun renameBike(name: String): String? =

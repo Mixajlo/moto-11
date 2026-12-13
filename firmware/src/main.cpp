@@ -25,6 +25,7 @@
 #include "loads.h"
 #include "motion.h"
 #include "ble_link.h"
+#include "out_names.h"
 
 #ifndef DEVICE_NAME
 #define DEVICE_NAME "moto11-esp"   // fallback if no build flag is set
@@ -90,6 +91,7 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.printf("WiFi: connecting to \"%s\" in the background...\n", WIFI_SSID);
 
+  OutNames.begin();         // OUT1-OUT4 names from NVS (ADR-0021), shown in the app
   Ble.begin(BIKE_NAME);     // app link (ADR-0025): status + commands, PIN-bonded; name renameable
 
   consoleBegin();

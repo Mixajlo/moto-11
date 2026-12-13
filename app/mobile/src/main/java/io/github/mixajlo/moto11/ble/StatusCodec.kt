@@ -2,6 +2,9 @@ package io.github.mixajlo.moto11.ble
 
 import io.github.mixajlo.moto11.data.BikeState
 import io.github.mixajlo.moto11.data.BikeStatus
+import io.github.mixajlo.moto11.data.Output
+import io.github.mixajlo.moto11.data.OutputIcon
+import io.github.mixajlo.moto11.data.defaultOutputName
 
 /**
  * The ESP's BLE wire format, mirrored byte for byte from firmware/src/ble_proto.h (ADR-0025).
@@ -13,7 +16,12 @@ import io.github.mixajlo.moto11.data.BikeStatus
  *   [8] shed level  [9] crash state  [10] last motion event
  *   [11..12] crash cancel seconds left  [13..14] supervisor timer seconds  [15] tilt degrees
  *
- * COMMAND: 01 <output 1-4> <0|1> = rider wants an output on/off; 02 = cancel crash alert.
+ * COMMAND: 01 <output 1-4> <0|1> = rider wants an output on/off; 02 = cancel crash alert;
+ *          03 <name> = rename the bike; 04 <output 1-4> [name] = name an output (none = default);
+ *          05 <output 1-4> <icon 0-5> = pick an output's icon (OutputIcon).
+ *
+ * OUTPUT NAMES (read + notify): the OUT1-OUT4 names, then 4 icon digits, joined by newlines (0x0A). A notification only means
+ * "changed": read the characteristic for the full value.
  */
 object StatusCodec {
     const val VERSION = 1
@@ -28,9 +36,8 @@ object StatusCodec {
     const val F_TIPPED = 1 shl 5
     const val F_MOVED = 1 shl 6
 
-    // Output numbers on this bike (firmware relay order; ADR-0021 will make the names config).
-    const val OUT_FOG = 1
-    const val OUT_GRIPS = 2
+    /** Switched outputs OUT1-OUT4 (relay index 1-4; 0 is the master relay, never switched here). */
+    const val OUTPUTS = 4
 
     // Crash states (firmware CrashState).
     const val CRASH_PENDING = 3
@@ -75,17 +82,24 @@ object StatusCodec {
         )
     }
 
-    fun toStatus(r: Raw): BikeStatus {
+    /** [labels] = OUT1-OUT4 names + icons from the OUTPUT NAMES characteristic (defaults if unknown). */
+    fun toStatus(r: Raw, labels: Labels = Labels.DEFAULT): BikeStatus {
         val engine = r.flag(F_ENGINE)
+        val outputs = List(OUTPUTS) { i ->
+            val n = i + 1
+            Output(n, labels.names.getOrNull(i) ?: defaultOutputName(n), r.on(n), r.wanted(n),
+                OutputIcon.of(labels.icons.getOrElse(i) { 0 }))
+        }
+        // The first output the ESP holds off, with the reason it can tell us.
+        val held = outputs.firstOrNull { r.held(it.number) }
         val alert = when {
             r.crash == CRASH_PENDING -> "CRASH alert in ${r.crashLeftS} s"
             r.crash == CRASH_CONFIRMED -> "CRASH alert sent"
             r.flag(F_TIPPED) -> "Bike is down"
             r.flag(F_CHARGE_LOW) -> "Charging low"
-            r.held(OUT_GRIPS) && !engine -> "Grips wait for the engine"
-            r.held(OUT_GRIPS) -> "Grips held off (charging)"
-            r.held(OUT_FOG) && r.flag(F_CRANK) -> "Fog held off (starting)"
-            r.held(OUT_FOG) -> "Fog held off (charging)"
+            held != null && r.flag(F_CRANK) -> "${held.name} held off (starting)"
+            held != null && !engine -> "${held.name} waits for the engine"
+            held != null -> "${held.name} held off (charging)"
             r.flag(F_MOVED) -> "Bike moved while parked"
             else -> null
         }
@@ -93,14 +107,52 @@ object StatusCodec {
             vbusVolts = r.vbusMv / 1000f,
             state = BikeState.entries.getOrElse(r.state) { BikeState.SLEEP },
             chargeMarginal = r.flag(F_CHARGE_LOW),
-            fogWanted = r.wanted(OUT_FOG),
-            fogOn = r.on(OUT_FOG),
-            gripsWanted = r.wanted(OUT_GRIPS),
-            gripsOn = r.on(OUT_GRIPS),
+            outputs = outputs,
             alert = alert,
             crashPending = r.crash == CRASH_PENDING,
             benchSim = r.flag(F_SIM),
         )
+    }
+
+    /** Separator in the OUTPUT NAMES value (a name can't contain control characters). */
+    const val NAMES_SEP = '\n'
+
+    /** What the OUTPUT NAMES characteristic carries: 4 names and 4 icon numbers. */
+    data class Labels(val names: List<String>, val icons: List<Int>) {
+        companion object {
+            val DEFAULT = Labels(List(OUTPUTS) { defaultOutputName(it + 1) }, List(OUTPUTS) { 0 })
+        }
+    }
+
+    /**
+     * OUTPUT NAMES value -> labels: "name1\nname2\nname3\nname4\n<4 icon digits>". Missing or empty
+     * names get the default; missing or unknown icons are 0 (switch), e.g. older firmware.
+     */
+    fun decodeLabels(b: ByteArray?): Labels {
+        val parts = if (b == null || b.isEmpty()) emptyList() else String(b, Charsets.UTF_8).split(NAMES_SEP)
+        val names = List(OUTPUTS) { i -> parts.getOrNull(i)?.takeIf { it.isNotEmpty() } ?: defaultOutputName(i + 1) }
+        val digits = parts.getOrNull(OUTPUTS) ?: ""
+        val icons = List(OUTPUTS) { i -> digits.getOrNull(i)?.digitToIntOrNull()?.takeIf { it < OutputIcon.entries.size } ?: 0 }
+        return Labels(names, icons)
+    }
+
+    /** The same value back, for keeping the last known labels on the phone. */
+    fun encodeLabels(l: Labels): String =
+        (l.names + l.icons.joinToString("")).joinToString(NAMES_SEP.toString())
+
+    /** Pick an output's icon (OutputIcon id 0-5). */
+    fun setOutputIcon(output: Int, icon: Int): ByteArray {
+        require(output in 1..OUTPUTS) { "only OUT1-OUT4 have icons" }
+        require(icon in 0 until OutputIcon.entries.size) { "icon 0-${OutputIcon.entries.size - 1}" }
+        return byteArrayOf(0x05, output.toByte(), icon.toByte())
+    }
+
+    /** Name an output; null or blank name = back to "Relay <n>". Check [outputNameProblem] first. */
+    fun renameOutput(output: Int, name: String?): ByteArray {
+        require(output in 1..OUTPUTS) { "only OUT1-OUT4 have names" }
+        if (name.isNullOrBlank()) return byteArrayOf(0x04, output.toByte())
+        require(outputNameProblem(name) == null) { outputNameProblem(name)!! }
+        return byteArrayOf(0x04, output.toByte()) + name.toByteArray(Charsets.UTF_8)
     }
 
     fun setOutput(output: Int, on: Boolean): ByteArray {
@@ -113,12 +165,27 @@ object StatusCodec {
     /** Max bike name in UTF-8 bytes (firmware NAME_MAX_BYTES): 03 + name fits one 20-byte write. */
     const val NAME_MAX_BYTES = 18
 
-    /** Null if the name is OK, else why not (same rules as bleproto::validName). */
-    fun nameProblem(name: String): String? {
+    /**
+     * Output names: 34 bytes on the wire (firmware OUT_NAME_MAX_BYTES; needs a bigger MTU, which
+     * BleBike asks for), and the app lets the rider type at most 17 letters, so 17 Cyrillic letters
+     * (2 bytes each) always fit: "Грејач на седиште" is exactly 17. Emoji and some symbols take
+     * 3-4 bytes and can hit the byte limit first.
+     */
+    const val OUT_NAME_MAX_BYTES = 34
+    const val OUT_NAME_MAX_CHARS = 17
+
+    /** Null if the bike name is OK, else why not (same rules as bleproto::validName). */
+    fun nameProblem(name: String): String? = problem(name, NAME_MAX_BYTES, NAME_MAX_BYTES)
+
+    /** Null if the output name is OK, else why not (bleproto::validName with OUT_NAME_MAX_BYTES). */
+    fun outputNameProblem(name: String): String? = problem(name, OUT_NAME_MAX_BYTES, OUT_NAME_MAX_CHARS)
+
+    private fun problem(name: String, maxBytes: Int, maxChars: Int): String? {
         val b = name.toByteArray(Charsets.UTF_8)
         return when {
             b.isEmpty() -> "Name is empty"
-            b.size > NAME_MAX_BYTES -> "Name too long (max $NAME_MAX_BYTES bytes; letters like š count 2)"
+            name.codePointCount(0, name.length) > maxChars -> "Too long: at most $maxChars characters"
+            b.size > maxBytes -> "Too long for the bike: symbols and emoji take more room"
             name.first() == ' ' || name.last() == ' ' -> "No space at the start or end"
             name.any { it.code < 0x20 || it.code == 0x7F } -> "No control characters"
             else -> null

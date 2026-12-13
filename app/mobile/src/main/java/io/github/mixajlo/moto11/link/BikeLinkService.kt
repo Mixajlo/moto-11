@@ -102,9 +102,10 @@ class BikeLinkService : Service() {
         val parts = mutableListOf(
             s.state.name,
             String.format(Locale.US, "%.1f V", s.vbusVolts),
-            "Fog ${onOff(s.fogOn, s.fogWanted)}",
-            "Grips ${onOff(s.gripsOn, s.gripsWanted)}",
         )
+        // Only the outputs that are on or waiting, by their names; "all outputs off" otherwise.
+        val active = s.outputs.filter { it.wanted || it.on }
+        parts += if (active.isEmpty()) "all outputs off" else active.joinToString(" · ") { "${it.name} ${onOff(it.on, it.wanted)}" }
         s.alert?.let { parts += it }
         return (if (v.live) "" else "${v.link} · last: ") + parts.joinToString(" · ")
     }

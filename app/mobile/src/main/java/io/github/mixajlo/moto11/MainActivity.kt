@@ -17,6 +17,7 @@ import io.github.mixajlo.moto11.ble.BleBike
 import io.github.mixajlo.moto11.data.Bike
 import io.github.mixajlo.moto11.data.BikeView
 import io.github.mixajlo.moto11.data.FakeBike
+import io.github.mixajlo.moto11.data.OutputIcon
 import io.github.mixajlo.moto11.data.Source
 import io.github.mixajlo.moto11.link.BikeLinkService
 import io.github.mixajlo.moto11.ui.BikeActions
@@ -41,8 +42,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private val actions = object : BikeActions {
-        override fun fog(on: Boolean) = toast(Bike.requestFog(on))
-        override fun grips(on: Boolean) = toast(Bike.requestGrips(on))
+        override fun output(number: Int, on: Boolean) = toast(Bike.requestOutput(number, on))
+        override fun renameOutput(number: Int, name: String?) = toast(Bike.renameOutput(number, name))
+        override fun outputIcon(number: Int, icon: OutputIcon) = toast(Bike.setOutputIcon(number, icon))
         override fun cancelCrash() = toast(Bike.cancelCrash())
         override fun useSource(source: Source) {
             if (Bike.source(this@MainActivity) == source) return

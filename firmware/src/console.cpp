@@ -15,6 +15,7 @@
 #include "motion.h"
 #include "pins.h"
 #include "ble_link.h"
+#include "out_names.h"
 
 namespace {
 
@@ -64,8 +65,11 @@ void printHelp() {
   outln("  ble                app link: advertising, connected phones, bonds, counters");
   outln("  ble unpair         forget every bonded phone/tablet (they pair again with the PIN)");
   outln("  ble name [<text>|reset]  show / set the bike's name (BLE + app, max 18) / build default");
+  outln("  out                outputs OUT1-OUT4: name, relay channel, state");
+  outln("  out name <1-4> <text|reset>  name an output (app + console, max 34 bytes) / back to Relay <n>");
+  outln("  out icon <1-4> <switch|fog|grips|seat|charger|light>  the output's icon in the app");
   outln("  help | ?           this list");
-  outln("  channels: master  fog  grip  spare  aux");
+  outln("  channels: master  fog  grip  spare  aux  (or out1-out4, or an output's name)");
   outln("(onboard LED: heartbeat when all off, solid ON when any relay is on)");
 }
 
@@ -307,11 +311,26 @@ void printStatus() {
   }
 }
 
-// Returns RelayId index, or -1 if the token isn't a known channel name.
+// Returns RelayId index, or -1 if the token isn't a known channel: the fixed channel names,
+// out1-out4, or an output's user name (single word; ADR-0021).
 int findChannel(const char* tok) {
   for (uint8_t i = 0; i < RELAY_COUNT; i++)
     if (strcasecmp(tok, Relays.name(static_cast<RelayId>(i))) == 0) return i;
-  return -1;
+  if (!strncasecmp(tok, "out", 3) && tok[3] >= '1' && tok[3] <= '4' && tok[4] == 0) return tok[3] - '0';
+  uint8_t out = OutNames.find(tok);
+  return out ? out : -1;
+}
+
+void printOutputs() {
+  outln();
+  outln("out   name                icon     relay   state");
+  for (uint8_t o = 1; o <= OutputNames::COUNT; o++) {
+    RelayId r = static_cast<RelayId>(o);
+    char l[80];
+    snprintf(l, sizeof(l), "OUT%u  %-18s  %-7s  %-6s  %s", o, OutNames.get(o),
+             OutputNames::iconName(OutNames.icon(o)), Relays.name(r), Relays.isOn(r) ? "ON" : "off");
+    outln(l);
+  }
 }
 
 void setOne(RelayId id, bool on) {
@@ -469,6 +488,28 @@ void dispatch(char* line) {
       }
     }
     Ble.printTo([](const char* s) { outln(s); });
+  } else if (!strcasecmp(cmd, "out")) {
+    if (arg && !strcasecmp(arg, "name")) {
+      int o = arg2 ? atoi(arg2) : 0;
+      char* first = strtok(nullptr, " \t");
+      if (o < 1 || o > OutputNames::COUNT || !first) {
+        outln("out name <1-4> <text|reset>");
+      } else if (!strcasecmp(first, "reset")) {
+        OutNames.reset(static_cast<uint8_t>(o));
+      } else {
+        // A name may have spaces: the first word + the rest of the line.
+        char name[64];
+        const char* rest = strtok(nullptr, "");
+        snprintf(name, sizeof(name), "%s%s%s", first, rest ? " " : "", rest ? rest : "");
+        if (!OutNames.set(static_cast<uint8_t>(o), name)) outln("invalid name: 1-34 bytes (17 Cyrillic letters), no control characters");
+      }
+    } else if (arg && !strcasecmp(arg, "icon")) {
+      int o = arg2 ? atoi(arg2) : 0;
+      int ic = OutputNames::iconFromName(strtok(nullptr, " \t"));
+      if (o < 1 || o > OutputNames::COUNT || ic < 0) outln("out icon <1-4> <switch|fog|grips|seat|charger|light>");
+      else OutNames.setIcon(static_cast<uint8_t>(o), static_cast<uint8_t>(ic));
+    }
+    printOutputs();
   } else if (!strcasecmp(cmd, "i2c")) {
     i2cScan();
   } else if (!strcasecmp(cmd, "config")) {

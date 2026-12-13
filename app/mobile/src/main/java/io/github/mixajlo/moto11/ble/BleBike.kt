@@ -39,6 +39,8 @@ object BleBike {
     val SERVICE: UUID = UUID.fromString("6d6f7431-0001-4f0b-9a3c-2b1e5d7c8a90")
     val STATUS: UUID = UUID.fromString("6d6f7431-0002-4f0b-9a3c-2b1e5d7c8a90")
     val COMMAND: UUID = UUID.fromString("6d6f7431-0003-4f0b-9a3c-2b1e5d7c8a90")
+    /** OUT1-OUT4 names (ADR-0021); missing on firmware older than 2026-12-13 (defaults are used). */
+    val NAMES: UUID = UUID.fromString("6d6f7431-0008-4f0b-9a3c-2b1e5d7c8a90")
     private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     // Standard GAP service: Device Name = the bike's name, set on the ESP (`ble name`, or rename()).
     private val GAP: UUID = UUID.fromString("00001800-0000-1000-8000-00805f9b34fb")
@@ -47,7 +49,10 @@ object BleBike {
     private const val PREFS = "moto11"
     private const val KEY_ADDRESS = "bikeAddress"
     private const val KEY_NAME = "bikeName"
+    private const val KEY_OUT_NAMES = "outputNames"   // last known, joined by NAMES_SEP
     private const val RETRY_MS = 3_000L
+    private const val MTU = 185            // asked for on connect; 23 is the BLE default
+    private var mtuNow = 23                // what the link actually agreed
 
     /** (latest status or null, one-line link description, connected and live, bike name). */
     var listener: ((BikeStatus?, String, Boolean, String) -> Unit)? = null
@@ -61,6 +66,9 @@ object BleBike {
     private var commandChar: BluetoothGattCharacteristic? = null
     private var live = false
     private var last: BikeStatus? = null
+    private var lastRaw: StatusCodec.Raw? = null
+    private var namesChar: BluetoothGattCharacteristic? = null
+    private var labels = StatusCodec.Labels.DEFAULT   // OUT1-OUT4 names + icons
     private var bikeName = "bike"
     private var pendingName: String? = null   // rename sent, applied when the write succeeds
 
@@ -110,6 +118,25 @@ object BleBike {
         if (!send(StatusCodec.rename(name))) return "Not connected to the bike"
         pendingName = name
         return null
+    }
+
+    /**
+     * Name OUTn (stored on the ESP; every phone and the car screen see it). Null/blank name =
+     * back to "Relay n". Null = sent, else why not. The ESP then notifies the new names.
+     */
+    fun renameOutput(output: Int, name: String?): String? {
+        if (!name.isNullOrBlank()) StatusCodec.outputNameProblem(name)?.let { return it }
+        if (namesChar == null && live) return "The bike's firmware is too old for output names"
+        // The write is 2 + name bytes and must fit one packet (MTU - 3).
+        val bytes = 2 + (name?.trim()?.toByteArray(Charsets.UTF_8)?.size ?: 0)
+        if (live && bytes > mtuNow - 3) return "This link can't send a name that long; try a shorter one"
+        return if (send(StatusCodec.renameOutput(output, name?.trim()))) null else "Not connected to the bike"
+    }
+
+    /** Pick OUTn's icon (stored on the ESP). Null = sent, else why not. */
+    fun setOutputIcon(output: Int, icon: Int): String? {
+        if (namesChar == null && live) return "The bike's firmware is too old for output icons"
+        return if (send(StatusCodec.setOutputIcon(output, icon))) null else "Not connected to the bike"
     }
 
     /** Queue a COMMAND write. False if not connected (the caller shows the reason). */
@@ -175,12 +202,14 @@ object BleBike {
     private fun connect(device: BluetoothDevice, autoConnect: Boolean) {
         closeGatt()
         bikeName = rememberedName(app) ?: device.name ?: device.address
+        labels = StatusCodec.decodeLabels(prefs(app).getString(KEY_OUT_NAMES, null)?.toByteArray(Charsets.UTF_8))
         gatt = device.connectGatt(app, autoConnect, gattCb, BluetoothDevice.TRANSPORT_LE)
     }
 
     private fun closeGatt() {
         ops.clear(); busy = false
-        statusChar = null; commandChar = null
+        statusChar = null; commandChar = null; namesChar = null
+        mtuNow = 23
         gatt?.close()
         gatt = null
     }
@@ -197,8 +226,11 @@ object BleBike {
                 if (g != gatt) return@post
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     report("Connected to $bikeName, setting up")
-                    // Give the stack a moment (bonded links encrypt first), then discover.
-                    main.postDelayed({ if (g == gatt) g.discoverServices() }, 300)
+                    // Give the stack a moment (bonded links encrypt first), then ask for bigger
+                    // packets (a 32-byte output name doesn't fit the default 20) and discover.
+                    main.postDelayed({
+                        if (g == gatt && !g.requestMtu(MTU)) g.discoverServices()
+                    }, 300)
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     live = false
                     closeGatt()
@@ -208,12 +240,18 @@ object BleBike {
             }
         }
 
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            // Whatever was agreed (the ESP may offer less), carry on with discovery.
+            main.post { if (g == gatt) { mtuNow = if (status == BluetoothGatt.GATT_SUCCESS) mtu else 23; g.discoverServices() } }
+        }
+
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             main.post {
                 if (g != gatt) return@post
                 val svc = g.getService(SERVICE)
                 statusChar = svc?.getCharacteristic(STATUS)
                 commandChar = svc?.getCharacteristic(COMMAND)
+                namesChar = svc?.getCharacteristic(NAMES)
                 if (statusChar == null || commandChar == null) {
                     report("$bikeName is not a moto-11 bike (forget it and search again)")
                     return@post
@@ -237,24 +275,29 @@ object BleBike {
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            main.post { onStatusBytes(value) }
+            main.post { onNotify(g, c) { value } }
         }
 
         @Deprecated("API < 33")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             if (Build.VERSION.SDK_INT >= 33) return
             @Suppress("DEPRECATION") val v = c.value ?: ByteArray(0)
-            main.post { onStatusBytes(v) }
+            main.post { onNotify(g, c) { v } }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
             main.post {
                 if (g != gatt) return@post
+                if (d.characteristic.uuid == NAMES) { next(); return@post }   // names subscribed
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     live = true
                     report()
-                    // The name may have been changed from another phone or the console.
+                    // The names may have been changed from another phone or the console.
                     g.getService(GAP)?.getCharacteristic(GAP_NAME)?.let { n -> enqueue { g.readCharacteristic(n) } }
+                    namesChar?.let { n ->
+                        enqueue { g.readCharacteristic(n) }
+                        enqueue { subscribe(g, n) }
+                    }
                 }
                 else report("Could not switch on updates ($status)")
                 next()
@@ -278,6 +321,10 @@ object BleBike {
             if (status == BluetoothGatt.GATT_SUCCESS) setName(String(value, Charsets.UTF_8).trim())
             return
         }
+        if (c.uuid == NAMES) {
+            if (status == BluetoothGatt.GATT_SUCCESS) setOutputNames(value)
+            return
+        }
         if (c.uuid != STATUS) return
         if (status != BluetoothGatt.GATT_SUCCESS) {
             // Usually "insufficient authentication" while pairing is still going on.
@@ -296,10 +343,25 @@ object BleBike {
         report()
     }
 
+    /** A notification: STATUS carries its value; NAMES only says "changed", so read it in full. */
+    private fun onNotify(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: () -> ByteArray) {
+        if (g != gatt) return
+        if (c.uuid == NAMES) enqueue { g.readCharacteristic(c) }
+        else onStatusBytes(value())
+    }
+
+    private fun setOutputNames(value: ByteArray) {
+        labels = StatusCodec.decodeLabels(value)
+        prefs(app).edit().putString(KEY_OUT_NAMES, StatusCodec.encodeLabels(labels)).apply()
+        lastRaw?.let { last = StatusCodec.toStatus(it, labels) }
+        report()
+    }
+
     private fun onStatusBytes(value: ByteArray) {
         val raw = StatusCodec.decode(value)
         if (raw == null) { report("$bikeName sends an unknown format: update the app"); return }
-        last = StatusCodec.toStatus(raw)
+        lastRaw = raw
+        last = StatusCodec.toStatus(raw, labels)
         report()
     }
 

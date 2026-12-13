@@ -1,5 +1,9 @@
 package io.github.mixajlo.moto11.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +29,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -47,7 +54,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import android.view.WindowManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,16 +100,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mixajlo.moto11.R
+import io.github.mixajlo.moto11.ble.StatusCodec
 import io.github.mixajlo.moto11.data.BikeState
 import io.github.mixajlo.moto11.data.BikeStatus
 import io.github.mixajlo.moto11.data.BikeView
+import io.github.mixajlo.moto11.data.OutputIcon
 import io.github.mixajlo.moto11.data.Source
+import io.github.mixajlo.moto11.data.defaultOutputName
 import java.util.Locale
 
 /** What the screens can ask for. MainActivity forwards these to the Bike hub. */
 interface BikeActions {
-    fun fog(on: Boolean)
-    fun grips(on: Boolean)
+    fun output(number: Int, on: Boolean)              // OUT1-OUT4
+    fun renameOutput(number: Int, name: String?)      // null = back to "Relay n"
+    fun outputIcon(number: Int, icon: OutputIcon)
     fun cancelCrash()
     fun useSource(source: Source)
     fun rename(name: String)
@@ -111,33 +142,27 @@ private val WIDE = 600.dp
 @Composable
 fun MotoApp(view: BikeView, sim: SimState, actions: BikeActions) {
     var tab by rememberSaveable { mutableStateOf(Tab.BIKE) }
+    var editing by rememberSaveable { mutableStateOf(EDIT_NONE) }   // name/icon page, over everything
+    var railCollapsed by rememberSaveable { mutableStateOf(true) }   // side menu: icons only (default)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        // safeDrawing includes the keyboard: the whole app shrinks to the space above it.
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val wide = maxWidth >= WIDE
-            if (wide) {
+            if (editing != EDIT_NONE) {
+                EditPageFor(editing, view, actions) { editing = EDIT_NONE }
+            } else if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = MotoColors.Surface,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                    ) {
-                        Spacer(Modifier.height(12.dp))
-                        Tab.entries.forEach { t ->
-                            NavigationRailItem(
-                                selected = tab == t, onClick = { tab = t },
-                                icon = { Icon(t.icon, contentDescription = null) },
-                                label = { Text(t.label) },
-                            )
-                        }
-                    }
+                    SideRail(tab, collapsed = railCollapsed, onTab = { tab = it },
+                        onToggle = { railCollapsed = !railCollapsed })
                     Column(Modifier.fillMaxSize()) {
                         Header(view)
-                        TabContent(tab, view, sim, actions, wide = true)
+                        TabContent(tab, view, sim, actions, wide = true) { editing = it }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Header(view)
-                    Box(Modifier.weight(1f)) { TabContent(tab, view, sim, actions, wide = false) }
+                    Box(Modifier.weight(1f)) { TabContent(tab, view, sim, actions, wide = false) { editing = it } }
                     NavigationBar(containerColor = MotoColors.Surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
@@ -153,8 +178,54 @@ fun MotoApp(view: BikeView, sim: SimState, actions: BikeActions) {
     }
 }
 
+/**
+ * The landscape side menu. Collapsed by default: icons only, for more room. The › on top shows
+ * the labels, ‹ hides them again. The selected tab has a filled pill behind its icon and,
+ * when expanded, a bold label, so it doesn't rely on colour.
+ */
 @Composable
-private fun TabContent(tab: Tab, view: BikeView, sim: SimState, actions: BikeActions, wide: Boolean) {
+private fun SideRail(tab: Tab, collapsed: Boolean, onTab: (Tab) -> Unit, onToggle: () -> Unit) {
+    val width by animateDpAsState(if (collapsed) 64.dp else 96.dp, label = "rail")
+    Column(
+        Modifier.width(width).fillMaxHeight().background(MotoColors.Surface).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // The toggle sits on top, in the same place whether the menu is open or not.
+        IconButton(onClick = onToggle) {
+            Icon(
+                if (collapsed) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = if (collapsed) "Show menu labels" else "Hide menu labels",
+                tint = MotoColors.TextDim,
+            )
+        }
+        Tab.entries.forEach { t ->
+            val sel = t == tab
+            Column(
+                Modifier.fillMaxWidth().clickable { onTab(t) }.padding(vertical = if (collapsed) 10.dp else 6.dp)
+                    .semantics { contentDescription = t.label + if (sel) ", selected" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (sel) MotoColors.SurfaceHigh else Color.Transparent)
+                        .border(if (sel) BorderStroke(1.5.dp, MotoColors.Info) else BorderStroke(0.dp, Color.Transparent),
+                            RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Icon(t.icon, contentDescription = null, tint = if (sel) MotoColors.Text else MotoColors.TextDim)
+                }
+                if (!collapsed) {
+                    Text(t.label, fontSize = 12.sp, maxLines = 1,
+                        color = if (sel) MotoColors.Text else MotoColors.TextDim,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabContent(tab: Tab, view: BikeView, sim: SimState, actions: BikeActions, wide: Boolean, onEdit: (Int) -> Unit) {
     when (tab) {
         Tab.BIKE -> BikeTab(view, actions)
         Tab.LOGBOOK -> ComingSoon(
@@ -174,7 +245,7 @@ private fun TabContent(tab: Tab, view: BikeView, sim: SimState, actions: BikeAct
                 "GPS track with elevation, speed and lean; GPX / CSV export for videos.",
             ),
         )
-        Tab.SETTINGS -> SettingsTab(view, sim, actions, wide)
+        Tab.SETTINGS -> SettingsTab(view, sim, actions, wide, onEdit)
     }
 }
 
@@ -183,10 +254,11 @@ private fun TabContent(tab: Tab, view: BikeView, sim: SimState, actions: BikeAct
 @Composable
 private fun Header(view: BikeView) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        // A slim bar: the screen space belongs to the bike, not the title.
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(view.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+        Text(view.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         LinkChip(view)
     }
@@ -205,9 +277,9 @@ private fun LinkChip(view: BikeView) {
         Modifier
             .clip(shape)
             .then(if (filled) Modifier.background(color) else Modifier.border(BorderStroke(1.5.dp, color), shape))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 1.dp),
     ) {
-        Text(label, color = if (filled) Color.Black else color, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        Text(label, color = if (filled) Color.Black else color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -221,25 +293,29 @@ private fun BikeTab(view: BikeView, actions: BikeActions) {
         val twoPane = maxWidth >= 560.dp && maxWidth > maxHeight   // landscape: phone or tablet
         // Tiles are only what the rider can switch; information lives in the status card.
         val columns = 2
-        val tiles: @Composable () -> Unit = {
-            if (s == null) {
-                Text("No data from the bike yet: ${view.link}.", color = MotoColors.TextDim,
-                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(8.dp))
-            } else {
-                TileGrid(columns, tilesFor(s, actions), tileHeight = if (twoPane) 180.dp else 140.dp)
-            }
+        val noData: @Composable () -> Unit = {
+            Text("No data from the bike yet: ${view.link}.", color = MotoColors.TextDim,
+                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(8.dp))
         }
         if (twoPane) {
-            Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Landscape: everything on one screen, no scrolling. The status card and the tiles
+            // stretch to the height there is; the voltage and tiles shrink to fit.
+            Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The info card is narrow; the four switchable cards get the room.
+                Column(Modifier.weight(0.62f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (s?.crashPending == true) CrashBanner(actions)
                     if (s?.alert != null) AlertBanner(s.alert)
-                    StatusCard(s, big = true)
+                    StatusCard(s, big = true, modifier = Modifier.weight(1f))
                 }
-                Column(Modifier.weight(1.4f).fillMaxHeight().verticalScroll(rememberScrollState())) { tiles() }
+                Box(Modifier.weight(1.6f).fillMaxHeight()) {
+                    if (s == null) noData() else TileGrid(columns, tilesFor(s, actions), tileHeight = null)
+                }
             }
         } else {
+            val tiles: @Composable () -> Unit = {
+                if (s == null) noData() else TileGrid(columns, tilesFor(s, actions), tileHeight = 140.dp)
+            }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (s?.crashPending == true) CrashBanner(actions)
@@ -253,14 +329,19 @@ private fun BikeTab(view: BikeView, actions: BikeActions) {
 
 /** Information only (nothing to press): battery, engine, charging, alerts. Icon + text per line. */
 @Composable
-private fun StatusCard(s: BikeStatus?, big: Boolean) {
+private fun StatusCard(s: BikeStatus?, big: Boolean, modifier: Modifier = Modifier) {
+    // big = landscape: the card gets a fixed height (weight) and the number fills what is left.
     Card(colors = CardDefaults.cardColors(containerColor = MotoColors.Surface), shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
+        modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = if (big) 16.dp else 20.dp, vertical = if (big) 12.dp else 20.dp)) {
             Text("Battery", color = MotoColors.TextDim, style = MaterialTheme.typography.titleSmall)
-            // The number scales with the card width and never wraps ("13.85" + " V" ~ 4 digits wide).
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val num = (maxWidth.value / 4.2f).coerceIn(44f, if (big) 96f else 72f)
+            // The number scales with the card (width, and in landscape the height left) and never
+            // wraps ("13.85" + " V" is about 4 digits wide).
+            BoxWithConstraints(Modifier.fillMaxWidth().then(if (big) Modifier.weight(1f) else Modifier),
+                contentAlignment = Alignment.CenterStart) {
+                val byWidth = maxWidth.value / 3.3f   // "13.85" in Light + a small "V"
+                val byHeight = if (big) maxHeight.value * 0.8f else Float.MAX_VALUE
+                val num = minOf(byWidth, byHeight).coerceIn(28f, if (big) 96f else 72f)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         if (s == null) "--.--" else String.format(Locale.US, "%.2f", s.vbusVolts),
@@ -272,22 +353,23 @@ private fun StatusCard(s: BikeStatus?, big: Boolean) {
                 }
             }
             if (s != null) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (big) 4.dp else 8.dp))
                 HorizontalDivider(color = MotoColors.SurfaceHigh)
-                Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatusLine(painterResource(R.drawable.ic_tile_engine), stateText(s), MotoColors.Text)
-                    val charge = when {
-                        s.chargeMarginal -> "Charging low"
-                        s.state == BikeState.RUNNING -> "Charging OK"
-                        else -> "Not charging (engine off)"
+                Spacer(Modifier.height(if (big) 8.dp else 12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(if (big) 6.dp else 10.dp)) {
+                    // Short lines: the icon says what it is about, the word says the state.
+                    StatusLine(painterResource(R.drawable.ic_tile_engine), engineWord(s), MotoColors.Text,
+                        describe = "Engine")
+                    val (charge, low) = when {
+                        s.chargeMarginal -> "Charging LOW" to true
+                        s.state == BikeState.RUNNING -> "Charging" to false
+                        else -> "Not charging" to false
                     }
-                    StatusLine(
-                        rememberVector(if (s.chargeMarginal) Icons.Filled.Warning else Icons.Filled.CheckCircle),
-                        charge, if (s.chargeMarginal) MotoColors.Alert else MotoColors.Text,
-                    )
+                    StatusLine(painterResource(R.drawable.ic_out_charger), charge,
+                        if (low) MotoColors.Alert else MotoColors.Text, describe = "Charging")
                     // An alert has its own banner above this card; here only the all-clear line.
-                    if (s.alert == null) StatusLine(rememberVector(Icons.Filled.CheckCircle), "No alerts", MotoColors.TextDim)
+                    if (s.alert == null) StatusLine(rememberVector(Icons.Filled.Notifications), "No alerts",
+                        MotoColors.TextDim, describe = "Alerts")
                 }
             }
         }
@@ -298,13 +380,24 @@ private fun StatusCard(s: BikeStatus?, big: Boolean) {
 private fun rememberVector(v: ImageVector): Painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(v)
 
 @Composable
-private fun StatusLine(icon: Painter, text: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun StatusLine(icon: Painter, text: String, color: Color, describe: String? = null) {
+    // describe = what the icon stands for, read out by screen readers ("Charging: OK").
+    Row(Modifier.semantics(mergeDescendants = true) { if (describe != null) contentDescription = "$describe: $text" },
+        verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text(text, color = color, style = MaterialTheme.typography.titleMedium)
+        Text(text, color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** One or two words for the engine line (the power icon says it's about the engine). */
+private fun engineWord(s: BikeStatus): String = when (s.state) {
+    BikeState.RUNNING -> "Running"
+    BikeState.POWERED -> "Engine off"
+    BikeState.ARMED -> "Key on"
+    BikeState.OFF_DELAY -> "Shutting down"
+    BikeState.SLEEP -> "Asleep"
+} + if (s.benchSim) " (sim)" else ""
 
 /** Shown only while there is an alert: warning icon + text on a vermillion band. */
 @Composable
@@ -362,27 +455,29 @@ private data class TileSpec(
     val onClick: (() -> Unit)?,
 )
 
-private fun tilesFor(s: BikeStatus, a: BikeActions): List<TileSpec> {
-    fun output(title: String, iconRes: Int, on: Boolean, wanted: Boolean, toggle: (Boolean) -> Unit) = TileSpec(
-        title = title,
-        value = when { on -> "On"; wanted -> "Waiting"; else -> "Off" },
-        hint = when { on -> "Tap to turn off"; wanted -> "Held by the bike · tap to cancel"; else -> "Tap to turn on" },
-        icon = { painterResource(iconRes) },
-        style = when { on -> TileStyle.FILLED; wanted -> TileStyle.DASHED; else -> TileStyle.OUTLINED },
-        onClick = { toggle(!wanted) },
-    )
-    return listOf(
-        output("Fog lights", R.drawable.ic_tile_fog, s.fogOn, s.fogWanted, a::fog),
-        output("Heated grips", R.drawable.ic_tile_grips, s.gripsOn, s.gripsWanted, a::grips),
+/** One tile per output OUT1-OUT4, under the name the rider gave it (Settings > Outputs). */
+private fun tilesFor(s: BikeStatus, a: BikeActions): List<TileSpec> = s.outputs.map { o ->
+    TileSpec(
+        title = o.name,
+        value = when { o.on -> "ON"; o.wanted -> "WAITING"; else -> "OFF" },
+        hint = when { o.on -> "Tap to turn off"; o.wanted -> "Held by the bike · tap to cancel"; else -> "Tap to turn on" },
+        icon = { painterResource(o.icon.drawable) },
+        style = when { o.on -> TileStyle.FILLED; o.wanted -> TileStyle.DASHED; else -> TileStyle.OUTLINED },
+        onClick = { a.output(o.number, !o.wanted) },
     )
 }
 
 @Composable
-private fun TileGrid(columns: Int, tiles: List<TileSpec>, tileHeight: Dp) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+/** tileHeight null = share the height there is (landscape: the whole grid fits, no scrolling). */
+private fun TileGrid(columns: Int, tiles: List<TileSpec>, tileHeight: Dp?) {
+    val gap = if (tileHeight == null) 10.dp else 12.dp
+    Column(Modifier.then(if (tileHeight == null) Modifier.fillMaxSize() else Modifier),
+        verticalArrangement = Arrangement.spacedBy(gap)) {
         tiles.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { Tile(it, Modifier.weight(1f).height(tileHeight)) }
+            Row(Modifier.then(if (tileHeight == null) Modifier.weight(1f) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(gap)) {
+                val size = if (tileHeight == null) Modifier.fillMaxHeight() else Modifier.height(tileHeight)
+                row.forEach { Tile(it, Modifier.weight(1f).then(size), compact = tileHeight == null) }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -390,7 +485,7 @@ private fun TileGrid(columns: Int, tiles: List<TileSpec>, tileHeight: Dp) {
 }
 
 @Composable
-private fun Tile(t: TileSpec, modifier: Modifier) {
+private fun Tile(t: TileSpec, modifier: Modifier, compact: Boolean = false) {
     val shape = RoundedCornerShape(20.dp)
     val radius: Dp = 20.dp
     val (bg, fg) = when (t.style) {
@@ -419,7 +514,7 @@ private fun Tile(t: TileSpec, modifier: Modifier) {
             )
             .then(if (t.onClick != null) Modifier.clickable(onClick = t.onClick) else Modifier)
             .semantics { contentDescription = "${t.title}: ${t.value}" }
-            .padding(16.dp),
+            .padding(if (compact) 12.dp else 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -434,7 +529,8 @@ private fun Tile(t: TileSpec, modifier: Modifier) {
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (t.hint != null) {
                 Text(t.hint, color = if (bg == MotoColors.Surface) MotoColors.TextDim else fg.copy(alpha = 0.8f),
-                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodySmall, maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -443,8 +539,7 @@ private fun Tile(t: TileSpec, modifier: Modifier) {
 // ---------------------------------------------------------------- settings
 
 @Composable
-private fun SettingsTab(view: BikeView, sim: SimState, actions: BikeActions, wide: Boolean) {
-    var renaming by remember { mutableStateOf(false) }
+private fun SettingsTab(view: BikeView, sim: SimState, actions: BikeActions, wide: Boolean, onEdit: (Int) -> Unit) {
     val demo = view.source == Source.DEMO
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
@@ -466,7 +561,7 @@ private fun SettingsTab(view: BikeView, sim: SimState, actions: BikeActions, wid
                     color = MotoColors.TextDim)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { renaming = true }, enabled = view.live, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { onEdit(EDIT_BIKE) }, enabled = view.live, modifier = Modifier.weight(1f)) {
                         Text("Rename")
                     }
                     OutlinedButton(onClick = actions::forget, modifier = Modifier.weight(1f)) { Text("Forget / search again") }
@@ -482,13 +577,35 @@ private fun SettingsTab(view: BikeView, sim: SimState, actions: BikeActions, wid
                 }
             }
         }
+        val outputs = view.status?.outputs
+        Section("Outputs") {
+            Text("Name each relay after what it feeds (fog lights, grips, seat...). The names are kept on " +
+                "the bike, so every phone and the car screen show them.", color = MotoColors.TextDim)
+            Spacer(Modifier.height(8.dp))
+            if (outputs == null) {
+                Text("Connect to the bike to see and change them.", color = MotoColors.TextDim)
+            } else {
+                outputs.forEach { o ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("OUT${o.number}", color = MotoColors.TextDim, modifier = Modifier.width(56.dp),
+                            style = MaterialTheme.typography.labelLarge)
+                        Icon(painterResource(o.icon.drawable), contentDescription = o.icon.label,
+                            tint = MotoColors.Text, modifier = Modifier.padding(end = 10.dp).size(22.dp))
+                        Text(o.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { onEdit(o.number) }, enabled = demo || view.live) {
+                            Text("Rename")
+                        }
+                    }
+                }
+            }
+        }
         Section("About") {
             Text("The bike decides what is allowed; this app only asks. A request can show WAITING, " +
-                "for example grips until the engine runs. The car screen (Android Auto) shows the same status.",
+                "for example heated grips until the engine runs. The car screen (Android Auto) shows the same status.",
                 color = MotoColors.TextDim)
         }
     }
-    if (renaming) RenameDialog(view.name, onDone = { name -> renaming = false; if (name != null) actions.rename(name) })
 }
 
 @Composable
@@ -519,23 +636,208 @@ private fun Choice(label: String, selected: Boolean, modifier: Modifier, onClick
     }
 }
 
+/**
+ * The icon choice. [columns] = 6 (one row, portrait) or 3 (two rows, landscape next to the name).
+ * Selected = filled + thick white outline, and its name is written below, so the choice never
+ * depends on colour.
+ */
 @Composable
-private fun RenameDialog(current: String, onDone: (String?) -> Unit) {
-    var text by remember { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = { onDone(null) },
-        title = { Text("Rename bike") },
-        text = {
-            Column {
-                Text("Up to 18 characters. Symbols like . - * ★ are fine (★ and emoji count as 3-4).",
-                    color = MotoColors.TextDim)
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
+private fun IconPicker(selected: OutputIcon, columns: Int, labelOf: (OutputIcon) -> String, onPick: (OutputIcon) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutputIcon.entries.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { ic ->
+                    val sel = ic == selected
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(
+                        Modifier.weight(1f).height(48.dp).clip(shape)
+                            .background(if (sel) MotoColors.Info else MotoColors.SurfaceHigh)
+                            .border(BorderStroke(if (sel) 3.dp else 1.dp, if (sel) Color.White else MotoColors.Outline), shape)
+                            .clickable { onPick(ic) }
+                            .semantics { contentDescription = ic.label + if (sel) ", selected" else "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(ic.drawable), contentDescription = null,
+                            tint = if (sel) Color.Black else MotoColors.Text, modifier = Modifier.size(26.dp))
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MotoColors.Info, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            // The same words the icon puts in the name box ("Relay 1", "Fog lights"...).
+            Text("Icon: ${labelOf(selected)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** What the edit page is editing: the bike name (-1) or an output (1-4). 0 = nothing open. */
+private const val EDIT_NONE = 0
+private const val EDIT_BIKE = -1
+
+/** Opens the right edit page for [editing] and applies the result through [actions]. */
+@Composable
+private fun EditPageFor(editing: Int, view: BikeView, actions: BikeActions, close: () -> Unit) {
+    if (editing == EDIT_BIKE) {
+        EditPage("Rename bike", view.name, maxChars = StatusCodec.NAME_MAX_BYTES, problem = StatusCodec::nameProblem,
+            onDone = { name, _ -> close(); if (!name.isNullOrEmpty()) actions.rename(name) })
+        return
+    }
+    val current = view.status?.outputs?.firstOrNull { it.number == editing }
+    if (current == null) { close(); return }
+    EditPage(
+        "OUT$editing: name and icon", current.name,
+        resetLabel = "Reset to ${defaultOutputName(editing)}",
+        onReset = { close(); actions.renameOutput(editing, null); actions.outputIcon(editing, OutputIcon.SWITCH) },
+        initialIcon = current.icon,
+        defaultName = defaultOutputName(editing),
+        maxChars = StatusCodec.OUT_NAME_MAX_CHARS, problem = StatusCodec::outputNameProblem,
+        onDone = { name, icon ->
+            close()
+            if (name != null) {
+                // An empty name means "back to Relay n".
+                if (name != current.name) actions.renameOutput(editing, name.ifEmpty { null })
+                if (icon != null && icon != current.icon) actions.outputIcon(editing, icon)
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(text) }) { Text("Rename") } },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )
+}
+
+/**
+ * A page inside the app (not a popup window): the app window already shrinks above the keyboard,
+ * so Cancel / Save, the icons and the name all stay reachable. In landscape the icons (3 x 2) sit
+ * left of the name, so both fit above the keyboard.
+ */
+@Composable
+private fun EditPage(
+    title: String,
+    current: String,
+    resetLabel: String? = null,
+    onReset: (() -> Unit)? = null,
+    initialIcon: OutputIcon? = null,              // non-null = also offer the icon picker
+    defaultName: String? = null,                  // "Relay n": what the Switch icon fills in
+    maxChars: Int,                                // typing stops here (letters, any alphabet)
+    problem: (String) -> String?,                 // what the ESP would refuse (bytes, spaces...)
+    onDone: (name: String?, icon: OutputIcon?) -> Unit,
+) {
+    // The keyboard doesn't open by itself; the ✕ clears the name. Saveable, so a rotation or the
+    // keyboard re-laying out the page keeps the picked icon and the typed name.
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(current, TextRange(current.length)))
+    }
+    var iconId by rememberSaveable { mutableStateOf(initialIcon?.id ?: -1) }   // -1 = no picker
+    val icon: OutputIcon? = if (iconId < 0) null else OutputIcon.of(iconId)
+    // Tapping the field selects the whole name, so typing replaces it. The tap itself also moves
+    // the cursor right after focus, so the first selection-only change after focus is overridden.
+    var selectAllNext by remember { mutableStateOf(false) }
+    val chars = text.text.codePointCount(0, text.text.length)
+    val issue = text.text.trim().let { if (it.isEmpty()) null else problem(it) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    BackHandler { onDone(null, null) }
+
+    // The name an icon suggests: its own label, or "Relay n" for the plain switch.
+    fun suggested(ic: OutputIcon) = if (ic == OutputIcon.SWITCH) (defaultName ?: ic.label) else ic.label
+
+    val picker: @Composable (Int) -> Unit = { columns ->
+        icon?.let { sel ->
+            IconPicker(sel, columns, labelOf = ::suggested) { picked ->
+                // Fill the name from the icon, unless the rider already typed their own.
+                val now = text.text.trim()
+                val untouched = now.isEmpty() || now == defaultName || now == suggested(sel) ||
+                    OutputIcon.entries.any { now == it.label }
+                if (untouched) {
+                    val s = suggested(picked)
+                    text = TextFieldValue(s, TextRange(s.length))
+                }
+                iconId = picked.id
+            }
+        }
+    }
+
+    val nameField: @Composable () -> Unit = {
+        Column {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { v ->
+                    if (selectAllNext && v.text == text.text) {
+                        // The tap that focused the field: select everything instead of placing the cursor.
+                        selectAllNext = false
+                        text = v.copy(selection = TextRange(0, v.text.length))
+                        return@OutlinedTextField
+                    }
+                    selectAllNext = false
+                    // Cut at maxChars letters (not bytes): 17 Cyrillic letters fit as well as 17 Latin.
+                    val n = v.text.codePointCount(0, v.text.length)
+                    text = if (n <= maxChars) v else {
+                        val end = v.text.offsetByCodePoints(0, maxChars)
+                        TextFieldValue(v.text.substring(0, end), TextRange(end))
+                    }
+                },
+                singleLine = true,
+                label = { Text("Name") },
+                trailingIcon = {
+                    if (text.text.isNotEmpty()) {
+                        IconButton(onClick = { text = TextFieldValue("") }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "Clear the name")
+                        }
+                    }
+                },
+                isError = issue != null,
+                supportingText = {
+                    Text(issue ?: "$chars / $maxChars", color = if (issue != null) MotoColors.Alert else MotoColors.TextDim)
+                },
+                // The keyboard's ✓ closes the keyboard (the page stays open for the icon).
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); focusManager.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { f ->
+                    if (f.isFocused) {
+                        selectAllNext = true
+                        text = text.copy(selection = TextRange(0, text.text.length))
+                    }
+                },
+            )
+            if (resetLabel != null && onReset != null) {
+                TextButton(onClick = onReset) { Text(resetLabel) }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(MotoColors.Background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { onDone(null, null) }) { Text("Cancel") }
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            Button(onClick = { onDone(text.text.trim(), icon) }, enabled = issue == null) {
+                Text("Save", fontWeight = FontWeight.Bold)
+            }
+        }
+        HorizontalDivider(color = MotoColors.SurfaceHigh)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val sideBySide = icon != null && maxWidth > maxHeight && maxWidth >= 560.dp
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (sideBySide) {
+                    Row(Modifier.widthIn(max = 900.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Box(Modifier.weight(1f)) { picker(3) }
+                        Box(Modifier.weight(1.3f)) { nameField() }
+                    }
+                } else {
+                    Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        picker(6)
+                        nameField()
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- placeholders
