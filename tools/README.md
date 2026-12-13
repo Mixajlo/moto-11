@@ -187,6 +187,41 @@ downloaded for the project (Gradle 8.9 can't run on Studio's bundled Java 25).
 .\tools\build-app.ps1                      # unit tests + debug APK
 .\tools\build-app.ps1 -Install             # ... then install and start it on the phone
 .\tools\build-app.ps1 -SkipTests -Install  # quick reinstall
+.\tools\build-app.ps1 -SkipTests -Install -Device emulator   # on the tablet emulator
+```
+
+With the phone and the emulator both attached, `-Device emulator`, `-Device usb` or `-Device <serial>`
+picks one.
+
+## Phone as a tablet: `phone-as-tablet.ps1`
+
+Makes the USB-connected phone pretend to be a tablet (`wm size` 1200 × 1920 + `wm density` 240, about
+800 dp wide), so the app's tablet layout can be checked without a tablet or the emulator. `-Reset`
+puts the phone back; `-Screenshot` saves the phone screen to `tools\logs\phone-<time>.png`. Xiaomi
+phones first need Developer options > **USB debugging (Security settings)**.
+
+```powershell
+.\tools\phone-as-tablet.ps1               # act as a tablet (turn the phone sideways for landscape)
+.\tools\phone-as-tablet.ps1 -Screenshot   # PNG of the phone screen
+.\tools\phone-as-tablet.ps1 -Reset        # back to normal
+```
+
+## Tablet emulator: `run-tablet-emulator.ps1`
+
+Starts an Android **tablet emulator** for the app's TABLET-mode layout (ADR-0023) when no real
+tablet is at hand. The first run creates the AVD `moto11_tablet`: 1920 × 1200, density 240,
+landscape, close to the target Galaxy Tab Active5, using the newest Google Play x86_64 image in the
+SDK. The script waits until Android has booted. The emulator has no Bluetooth to the ESP, so use the
+app's DEMO source there.
+
+On **Windows "N"** the emulator needs the **Media Feature Pack** (Settings > Apps > Optional features),
+or it quits at once with a missing-DLL error; the script checks for this first.
+
+```powershell
+.\tools\run-tablet-emulator.ps1                    # create if needed, start, wait for boot
+.\tools\run-tablet-emulator.ps1 -ColdBoot          # ignore the saved snapshot
+.\tools\run-tablet-emulator.ps1 -Recreate          # rewrite the AVD (e.g. after a new system image)
+.\tools\run-tablet-emulator.ps1 -Width 2560 -Height 1600 -Density 320 -Name moto11_tablet_big
 ```
 
 ## Screenshot a window: `screenshot-window.ps1`

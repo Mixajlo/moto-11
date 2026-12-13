@@ -15,6 +15,9 @@
 param(
     [switch]$Install,
     [switch]$SkipTests,
+    # Which adb device to install on when several are attached: 'emulator' (first emulator),
+    # 'usb' (first USB device), or an adb serial. Empty = the only one attached.
+    [string]$Device = '',
     [string]$Studio = 'C:\Program Files\Android\Android Studio',
     [string]$Sdk = "$env:LOCALAPPDATA\Android\Sdk"
 )
@@ -70,15 +73,27 @@ Write-Host "[build] OK: $apk"
 if ($Install) {
     $adb = Join-Path $Sdk 'platform-tools\adb.exe'
     if (-not (Test-Path $adb)) { Write-Host "adb not found at $adb" -ForegroundColor Yellow; exit 1 }
-    Write-Host '[install] adb install -r'
     $ErrorActionPreference = 'Continue'   # adb reports progress on stderr
-    & $adb install -r $apk 2>&1 | ForEach-Object { "$_" }
+    $serials = @((& $adb devices) | Select-String -Pattern "^(\S+)	device$" | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $target = switch ($Device) {
+        ''         { if ($serials.Count -eq 1) { $serials[0] } else { $null } }
+        'emulator' { $serials | Where-Object { $_ -like 'emulator-*' } | Select-Object -First 1 }
+        'usb'      { $serials | Where-Object { $_ -notlike 'emulator-*' } | Select-Object -First 1 }
+        default    { if ($serials -contains $Device) { $Device } else { $null } }
+    }
+    if (-not $target) {
+        Write-Host "No device to install on (attached: $($serials -join ', '); -Device '$Device')." -ForegroundColor Red
+        Write-Host 'With several attached, pass -Device emulator / usb / <serial>.'
+        exit 1
+    }
+    Write-Host "[install] adb -s $target install -r"
+    & $adb -s $target install -r $apk 2>&1 | ForEach-Object { "$_" }
     if ($LASTEXITCODE -ne 0) {
         # MIUI/Xiaomi: the first try can fail while the phone shows "Install via USB?"; accept it and rerun.
         Write-Host 'INSTALL FAILED (phone connected? USB debugging on? accept the prompt on the phone and rerun)' -ForegroundColor Red
         exit 1
     }
-    & $adb shell am start -n io.github.mixajlo.moto11/.MainActivity | Out-Null
-    Write-Host '[install] started moto-11 on the phone'
+    & $adb -s $target shell am start -n io.github.mixajlo.moto11/.MainActivity | Out-Null
+    Write-Host "[install] started moto-11 on $target"
 }
 exit 0
