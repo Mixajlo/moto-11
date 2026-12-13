@@ -53,6 +53,9 @@ supply's + lead, the bench twin (ESP unit #2), a few 12 V LEDs or a 12 V/5 W bul
 - [ ] 2 A fuse in the + lead (the same rating as the bike's always-hot ESP feed).
 - [ ] No bike battery on the bench. A battery has no current limit; the bench supply does.
 - [ ] Laptop on battery or a grounded USB port; the USB ground and the 12 V ground meet on the board.
+- [ ] **Never leave USB plugged in with the 12 V supply off.** USB 5 V back-feeds through the ESP's
+      5V pin and the MP1584 onto the 12 V side (seen 2026-12-12: about 3.9 V on CH1, IGN/START
+      read "on", the ESP brown-out looped). Supply on first, then USB; USB out before the supply goes off.
 
 ## Stage 1: bare board, unpowered
 
@@ -100,6 +103,9 @@ NEEDS: DevKitC sockets. Fit the bench twin (unit #2). Raise the limit to 300 mA.
 
 NEEDS: module headers.
 
+- [ ] **INA3221 module: bridge the A0 → GND solder jumper** (the row of jumpers on the module
+      edge labelled GND / SDA / SCL / VS; bridge GND only). They ship open, so A0 floats and the
+      address wanders between 0x40 and 0x41, and 0x41 clashes with the PWM board.
 - [ ] Console `i2c`: devices at **0x40** (INA3221) and **0x68** (MPU-6050). Nothing else yet.
 - [ ] Wire the INA CH1 sense lead to the supply + (its own wire, not a load wire). `sensors` CH1
       matches the meter on J1 within 0.05 V at 12.0 and 14.4 V.
@@ -225,4 +231,15 @@ need the mainboard.
 | 2026-12-11 | 3 | Buck on the board, no modules, fed via J2.1 (Q1/Dz1 not fitted yet) | 0.000 A on the XY; C1 12.0 V; +5V (C2) 5.0 V at 9 / 12 / 14.4 V in | `[PASS]` |
 | 2026-12-11 | 3 | Note: XY − first landed on J2.2 by mistake | Board GND returned via the ULN ch1 substrate diode, ~0.55 V drop, few mA; re-check ch1 in stage 7a | info |
 | 2026-12-11 | 3 | ESP socket holes before fitting sockets | 5V hole = 5.0 V; 3V3 hole ≈ 0 V (no ESP regulator yet, as expected) | `[PASS]` |
+| 2026-12-12 | 4 | ESP (unit #2) on the board, fed via J2.1, USB unplugged | 65 mA at 12 V; 5V pin 5.0 V, 3V3 pin 3.3 V; GPIO 13/25/26/27/12 all 0 V (no user LED on this DevKit) | `[PASS]` |
+| 2026-12-12 | 4 | Boot from flash with R23 on GPIO 12; flash `main` over USB with board powered | POWERON_RESET → SPI_FAST_FLASH_BOOT, `vstrom-bench`, all relays off, SLEEP; upload verified, reboot confirmed on serial; I²C empty (modules not fitted) | `[PASS]` |
+| 2026-12-12 | 5 | IMU on the board | 0x68 (WHO_AM_I 0x68); z +1.03 g flat, gyro bias ~3 °/s (needs `imu cal`), 29 °C | `[PASS]` |
+| 2026-12-12 | 5 | INA3221 on the board | First at **0x41**: module A0 jumpers all open (A0 floating). Bridged A0 → GND: now 0x40, `sensors probe` finds it | `[FAIL]` → fixed → `[PASS]` |
+| 2026-12-12 | 5 | INA3221 CH1 sense lead (XY + → CH1 hole) vs the XY | XY 12.0 V → CH1 11.984 V; XY 14.4 V → CH1 14.408 V (within 0.02 V) | `[PASS]` |
+| 2026-12-12 | 5 | `imu cal` on the board (flat, still) | 200 samples, sd 0.0025 g; up (−0.005, 0.029, 1.017) g, gyro bias (−2.55, 1.44, 0.61) °/s; `motion` PARKED, calibration ok, 0 corrupt reads | `[PASS]` |
+| 2026-12-12 | 6 | J4 opto inputs at 12 V (XY + → J4.1 / J4.2, J4.3 → XY −) | IGN: open = HIGH/off, 12 V = LOW/ON; START: open = HIGH/released, 12 V = LOW/PRESSED; independent of each other | `[PASS]` |
+| 2026-12-12 | 6 | `run-voltage-walk.ps1` on the mainboard (real INA3221 + PC817) | 9/9: SLEEP → ARMED → RUNNING + MARGINAL (13.31 V) → ok (13.82 V) → POWERED (12.39 V) → RUNNING → OFF_DELAY → SLEEP | `[PASS]` |
+| 2026-12-12 | 7a | `run-relay-test.ps1 -Mode leds` (LED + 15 kΩ from +12 V on J2.2, J3.1–J3.4) | 14/14 answered; owner saw each LED alone (fog, grip, spare, aux, master), all on/off, selftest; reset test: AUX dark through boot. ULN ch1 (J2.2) OK after the earlier slip | `[PASS]` |
+| 2026-12-12 | 7b | 5-pin relay as master on J2 (86 → J2.1, 85 → J2.2, 30 → +12, LED on 87, 87a insulated) | `on/off master` click + LED follow; reset with master on: relay drops and stays off through boot | `[PASS]` |
+| 2026-12-12 | 11 | Venbas on the master relay's 87 (master-gated, as on the bike), XY 12 V / 3 A limit | Boots on `on master` in ~30 s to AA maps (mostly Bluetooth/AA connect); stayed up while fog/grip/spare/aux (LEDs) switched 3× with master held on. A loose lead first stopped it booting; repeat with the relay box (7c) loads | `[PASS]` (LED loads) |
 | | | | | `[PASS]` / `[FAIL]` |

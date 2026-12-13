@@ -245,9 +245,12 @@ for now.
 > so they can never take a net. Rule: **no big hole on the module may ever carry a net on the
 > mainboard.** The module's GND comes only through header pin 2.
 
-> **I²C address:** `A0` is **not** on this header — it's set on the module (other edge / solder
-> option / default). The firmware + this spec assume **0x40** (`A0→GND`). Confirm the module's
-> A0 state; if it isn't 0x40, change the driver's address rather than the board.
+> **I²C address:** `A0` is **not** on this header. It is set on the module by a row of solder
+> jumpers labelled **A0 → GND / SDA / SCL / VS**. **Bridge the GND jumper (only that one) on
+> every module = 0x40.** The WCMCU-3221 ships with all four open, which leaves A0 floating: on
+> the bench twin it read 0x40 on the breadboard and 0x41 on the mainboard (found 2026-12-12).
+> 0x41 also clashes with the PWM board's PCA9685 (ADR-0022), so the address is fixed on the
+> module, not in the driver.
 
 ### Aux buttons — handlebar (J10 + J11, ADR-0014)
 Dry contacts, **active-LOW**: each button shorts its GPIO to GND when pressed; the ESP's
