@@ -67,8 +67,12 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             .build()
     }
 
-    private fun row(title: String, text: String): Row =
-        Row.Builder().setTitle(title).addText(text).build()
+    /**
+     * One line per row ("Battery: 13.9 V · charging"). Title + separate text took two lines,
+     * and on a wide, low screen (DHU, Venbas) only two rows fitted without scrolling.
+     */
+    private fun row(label: String, value: String): Row =
+        Row.Builder().setTitle("$label: $value").build()
 
     private fun onOff(on: Boolean) = if (on) "ON" else "OFF"
 

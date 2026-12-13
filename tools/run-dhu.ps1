@@ -45,13 +45,15 @@ if (-not $devices) {
 Write-Host '[2/3] Forwarding tcp:5277 to the phone head unit server'
 & $adb forward tcp:5277 tcp:5277
 
-Write-Host '[3/3] Starting the Desktop Head Unit (close its window to stop)'
+Write-Host '[3/3] Starting the Desktop Head Unit in its own window (close it to stop)'
 Write-Host 'If it cannot connect: on the phone, Android Auto > three-dot menu > "Start head unit server".'
-Push-Location (Split-Path $dhu)
+# Own console window: the DHU has an interactive '>' prompt and quits when its input closes.
 try {
-    & $dhu
+    Start-Process -FilePath $dhu -WorkingDirectory (Split-Path $dhu) -Wait
 }
 finally {
-    Pop-Location
-    & $adb forward --remove tcp:5277 2>$null
+    # The forward may already be gone (phone unplugged / adb restarted): ignore that.
+    $ErrorActionPreference = 'Continue'
+    & $adb forward --remove tcp:5277 2>&1 | Out-Null
 }
+exit 0   # the DHU window was closed normally; a failed forward cleanup is not an error

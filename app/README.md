@@ -18,8 +18,22 @@ Licensed MIT, like `firmware/`.
   only with the engine running, and shed when charging is low. The real link waits for the
   firmware's BLE GATT service (ADR-0006), which is the next firmware milestone.
 
-What the proof of concept has to show: a sideloaded app appears in Android Auto, and **on the
-Venbas**, and the screen updates and the buttons work.
+What the proof of concept has to show: the app appears in Android Auto, the screen updates
+and the buttons work.
+
+> **Sideloaded = PC emulator only (found 2026-12-12).** Android Auto's *Unknown sources*
+> setting does **not** apply to Car App Library apps on a real head unit. Installed from
+> Android Studio, moto-11 is registered correctly on the phone (IOT category) but never
+> appears on the Venbas. It does appear on the **Desktop Head Unit** on the PC. To reach the
+> Venbas the app must come from **Google Play**: a Play Console account ($25 once), an
+> **internal testing** track, and the Android Auto addendum accepted. Testers only; nothing public.
+>
+> **Going public later** (owner's goal): a personal account first needs a closed test with
+> at least 12 testers for 14 days; Android Auto quality review (template-only UI, which we
+> already have); a **demo mode** for reviewers without an ESP (keep `FakeBike` as a setting);
+> a privacy policy + data safety form (Bluetooth, location); and a decision on the crash
+> **SMS**, because Play restricts apps that send SMS on their own (emergency exception or an
+> internet alert service instead).
 
 ## Layout
 
@@ -56,8 +70,8 @@ versions of AGP/Kotlin/the library: accept them if the build stays green.
    Head Unit Emulator**). On the phone: Android Auto → three-dot menu → **Start head unit
    server**. Then, from the repo root: `.\tools\run-dhu.ps1`. A car screen opens on the PC.
    Open the app launcher in it → **moto-11**.
-3. **On the Venbas:** connect the phone by wireless Android Auto as usual → app launcher →
-   **moto-11**.
+3. **On the Venbas:** only once the app is installed **from Google Play** (internal testing
+   track, see above). A build installed from Android Studio does not show there.
 
 ### What to check (proof of concept)
 - [ ] moto-11 is in the Android Auto launcher (DHU, then Venbas).

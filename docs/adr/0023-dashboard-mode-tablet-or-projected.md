@@ -80,9 +80,13 @@ We will build **one Android app with a `Dashboard mode` setting** with two value
   limited items per screen. The PROJECTED UI is a compact status pane (bus voltage, state,
   load states, alerts) plus a few action buttons, not a copy of the tablet UI. The rich UI
   (config editing, button mapping, logs) lives in TABLET mode and on the phone itself.
-- A non-Play-Store Android Auto app must be sideloaded and needs Android Auto developer mode
-  with "Unknown sources" enabled on the phone. Template category (IoT vs other) is picked
-  when the app is built; Play Store publishing is not a goal.
+- **Distribution (corrected 2026-12-12, bench-tested):** a sideloaded Car App Library app does
+  **not** show on a real head unit, even with Android Auto's "Unknown sources" on. It only
+  shows on the PC Desktop Head Unit. To reach the Venbas the app comes from **Google Play**:
+  an internal testing track (testers only) first; a **public release is the owner's goal**
+  later (closed test of 12 testers × 14 days for a personal account, Android Auto quality
+  review, a demo mode for reviewers, privacy policy, and Play's SMS-permission rules for the
+  crash alert). The app uses the **IOT** category.
 - In PROJECTED mode the phone holds BLE to the ESP and the Android Auto link to the screen at
   the same time; this must be verified on the real screen (wireless AA also uses phone Wi-Fi).
 - The tablet section of the electrical plan (§10) now describes TABLET mode only; the Galaxy
