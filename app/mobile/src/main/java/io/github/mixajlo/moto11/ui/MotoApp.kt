@@ -185,19 +185,25 @@ fun MotoApp(view: BikeView, sim: SimState, actions: BikeActions) {
  */
 @Composable
 private fun SideRail(tab: Tab, collapsed: Boolean, onTab: (Tab) -> Unit, onToggle: () -> Unit) {
-    val width by animateDpAsState(if (collapsed) 64.dp else 96.dp, label = "rail")
+    val width by animateDpAsState(if (collapsed) 48.dp else 96.dp, label = "rail")
     Column(
-        Modifier.width(width).fillMaxHeight().background(MotoColors.Surface).padding(vertical = 10.dp),
+        Modifier.width(width).fillMaxHeight().background(MotoColors.Surface).padding(bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The toggle sits on top, in the same place whether the menu is open or not.
-        IconButton(onClick = onToggle) {
+        // The toggle: small, right at the top, with a line under it, so it reads as a control
+        // of the menu and not as one more tab. Same place whether the menu is open or not.
+        Box(
+            Modifier.fillMaxWidth().height(28.dp).clickable(onClick = onToggle)
+                .semantics { contentDescription = if (collapsed) "Show menu labels" else "Hide menu labels" },
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 if (collapsed) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = if (collapsed) "Show menu labels" else "Hide menu labels",
-                tint = MotoColors.TextDim,
+                contentDescription = null, tint = MotoColors.TextDim, modifier = Modifier.size(16.dp),
             )
         }
+        HorizontalDivider(color = MotoColors.SurfaceHigh, modifier = Modifier.padding(horizontal = 8.dp))
+        Spacer(Modifier.height(6.dp))
         Tab.entries.forEach { t ->
             val sel = t == tab
             Column(
@@ -210,7 +216,7 @@ private fun SideRail(tab: Tab, collapsed: Boolean, onTab: (Tab) -> Unit, onToggl
                         .background(if (sel) MotoColors.SurfaceHigh else Color.Transparent)
                         .border(if (sel) BorderStroke(1.5.dp, MotoColors.Info) else BorderStroke(0.dp, Color.Transparent),
                             RoundedCornerShape(50))
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = if (collapsed) 8.dp else 16.dp, vertical = 4.dp),
                 ) {
                     Icon(t.icon, contentDescription = null, tint = if (sel) MotoColors.Text else MotoColors.TextDim)
                 }
