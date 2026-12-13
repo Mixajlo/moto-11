@@ -7,19 +7,29 @@ requests ("I want fog on"); the ESP decides.
 
 Licensed MIT, like `firmware/`.
 
-## Status: proof of concept, demo data
+## Status: live over Bluetooth (bench-proven 2026-12-13)
 
-- **Android Auto screen** (`car/StatusScreen.kt`): one pane with Battery, State, Outputs and
-  Alerts rows and two buttons, **Fog on/off** and **Grips on/off**. It's all text, so it is
-  colourblind-safe by construction.
-- **Phone screen** (`MainActivity.kt`): the same status, plus buttons to simulate the bike
-  (start/stop the engine, low charging), so you can watch the car screen react.
-- **No Bluetooth yet.** `data/FakeBike.kt` stands in for the ESP and copies its rules: grips
-  only with the engine running, and shed when charging is low. The real link waits for the
-  firmware's BLE GATT service (ADR-0006), which is the next firmware milestone.
+- **Android Auto screen** (`car/StatusScreen.kt`): a grid of tiles, **Engine · Fog · Grips ·
+  Alert · Battery** (battery last: the bars have a voltmeter). Each tile has its own icon shape
+  and says its state in words (colourblind-safe). Tap **Fog** or **Grips** to ask for it; the
+  ESP decides, so a tile may read `WAITING` (e.g. grips until the engine runs). During a crash
+  countdown the Alert tile becomes **CANCEL CRASH**.
+- **Phone screen** (`MainActivity.kt`): the same status, the link line, **Use demo data / Use
+  the real bike**, **Forget this bike**, and in demo mode the simulate buttons.
+- **Bluetooth** (`ble/BleBike.kt`): scans for the moto-11 service once, remembers the bike,
+  then reconnects to it by itself (autoConnect). Android asks for the **PIN** (`BLE_PASSKEY` in
+  `firmware/include/secrets.h`) the first time. `ble/StatusCodec.kt` decodes the ESP's
+  16-byte status and builds commands; it mirrors `firmware/src/ble_proto.h` byte for byte, and
+  `StatusCodecTest` uses the same bytes as the firmware host test (ADR-0025).
+- **Background link** (`link/BikeLinkService.kt`): a `connectedDevice` foreground service keeps the
+  BLE link with the phone locked and no screen open (bench-tested 2026-12-13). Its notification
+  shows the bike's state and has **Stop**. Started from the phone screen in bike mode (and tried
+  from the car screen). **Xiaomi/MIUI:** if it still gets killed, set moto-11 to *Autostart* on
+  and *Battery saver: No restrictions*.
+- `data/Bike.kt` is the one place screens read from and send to; it forwards to BLE or to
+  `data/FakeBike.kt` (demo, kept for Play reviewers without an ESP).
 
-What the proof of concept has to show: the app appears in Android Auto, the screen updates
-and the buttons work.
+Build, test and install without opening Android Studio: `.\tools\build-app.ps1 -Install`.
 
 > **Sideloaded = PC emulator only (found 2026-12-12).** Android Auto's *Unknown sources*
 > setting does **not** apply to Car App Library apps on a real head unit. Installed from
@@ -43,7 +53,9 @@ and the buttons work.
 | `mobile/` | The phone app module (package `io.github.mixajlo.moto11`) |
 | `mobile/src/main/AndroidManifest.xml` | The `CarAppService` with the **IOT** car-app category |
 | `mobile/src/main/java/.../car/` | Android Auto: service → session → `StatusScreen` |
-| `mobile/src/main/java/.../data/FakeBike.kt` | Demo data; replaced by the BLE client later |
+| `mobile/src/main/java/.../ble/` | BLE client + wire format (ADR-0025) |
+| `mobile/src/main/java/.../data/` | `Bike` hub, `FakeBike` demo data |
+| `mobile/src/test/` | JVM unit tests (`StatusCodecTest`) |
 
 The Car App Library is `androidx.car.app:app:1.7.0` (stable). Android Studio may offer newer
 versions of AGP/Kotlin/the library: accept them if the build stays green.
@@ -73,17 +85,19 @@ versions of AGP/Kotlin/the library: accept them if the build stays green.
 3. **On the Venbas:** only once the app is installed **from Google Play** (internal testing
    track, see above). A build installed from Android Studio does not show there.
 
-### What to check (proof of concept)
-- [ ] moto-11 is in the Android Auto launcher (DHU, then Venbas).
-- [ ] The pane shows four rows; the Battery voltage changes every few seconds.
-- [ ] **Fog on** → Outputs shows `Fog ON`; the button now reads **Fog off**.
-- [ ] **Grips on** with the engine running → `Grips ON`. On the phone, *Simulate: stop engine* →
-      the car screen shows `Grips WAITING`, State `POWERED`, Alert "Grips wait for the engine".
-- [ ] *Simulate: charging low* → `CHARGING LOW`, grips `WAITING`, Alert "Charging low".
+### What to check (bench, ESP on USB in sim mode)
+- [x] App bar line reads **Bike: Live: vstrom-bench**; values match the ESP's `state` / `loads`
+      (2026-12-13).
+- [x] **Fog on/off** from the phone or the Fog tile switches the fog LED; the screen follows.
+- [x] **Grips on** with the engine off → `WAITING`, "Grips wait for the engine"; console
+      `sim ign on` + `sim vbus 14.2` → RUNNING and grips come **ON** by themselves.
+- [x] Android Auto (DHU): **moto-11 · live**, tiles fit without scrolling.
+- [x] Phone locked, no screen open for 2 min: still connected; the notification follows the ESP.
 - [ ] Maps (Waze / Google Maps) and moto-11 can be switched between without the link dropping.
+- [ ] Same with the headset + XS01 + Android Auto on the Venbas all connected (4 links).
 
 ## Next steps
-1. Firmware: BLE GATT service on the ESP (Status / CrashFlag / EventRead / EventAck / Config).
-2. Here: replace `FakeBike` with a BLE client (bonding, auto-reconnect, foreground service).
-3. Crash countdown as an Android Auto heads-up alert with a **Cancel** action.
+1. Crash countdown as an Android Auto heads-up alert with a **Cancel** action.
+2. Output names from the ESP once ADR-0021's per-output config exists (today OUT1 = fog, OUT2 = grips).
+3. Google Play internal testing, so it shows on the Venbas.
 4. The `Dashboard mode` setting (TABLET / PROJECTED) and the full tablet UI (ADR-0023).

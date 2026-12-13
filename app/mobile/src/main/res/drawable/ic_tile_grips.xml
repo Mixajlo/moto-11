@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto tile icon (StatusScreen). White; the car host tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M7,3c-2,2 2,4 0,6s2,4 0,6s2,4 0,6M12,3c-2,2 2,4 0,6s2,4 0,6s2,4 0,6M17,3c-2,2 2,4 0,6s2,4 0,6s2,4 0,6" />
+</vector>

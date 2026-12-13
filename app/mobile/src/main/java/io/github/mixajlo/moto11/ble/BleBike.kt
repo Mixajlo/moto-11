@@ -1,0 +1,323 @@
+package io.github.mixajlo.moto11.ble
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
+import io.github.mixajlo.moto11.data.BikeStatus
+import java.util.UUID
+
+/**
+ * BLE client for the ESP's GATT service (ADR-0025). Finds the bike, connects, bonds (Android
+ * asks for the PIN once), subscribes to STATUS and writes COMMANDs.
+ *
+ * - First time: scans for the moto-11 service UUID and remembers that bike's address.
+ * - After that: connects straight to the remembered bike with autoConnect, so Android
+ *   reconnects by itself whenever the bike comes into range (key on, walking up to it).
+ * - GATT operations run one at a time (Android drops overlapping ones), from a small queue.
+ *
+ * Everything reported to [listener] happens on the main thread.
+ */
+@SuppressLint("MissingPermission")   // checked in hasPermissions() before anything runs
+object BleBike {
+
+    val SERVICE: UUID = UUID.fromString("6d6f7431-0001-4f0b-9a3c-2b1e5d7c8a90")
+    val STATUS: UUID = UUID.fromString("6d6f7431-0002-4f0b-9a3c-2b1e5d7c8a90")
+    val COMMAND: UUID = UUID.fromString("6d6f7431-0003-4f0b-9a3c-2b1e5d7c8a90")
+    private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+    private const val PREFS = "moto11"
+    private const val KEY_ADDRESS = "bikeAddress"
+    private const val RETRY_MS = 3_000L
+
+    /** (latest status or null, one-line link description, connected and live). */
+    var listener: ((BikeStatus?, String, Boolean) -> Unit)? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var app: Context
+    private var running = false
+    private var scanning = false
+    private var gatt: BluetoothGatt? = null
+    private var statusChar: BluetoothGattCharacteristic? = null
+    private var commandChar: BluetoothGattCharacteristic? = null
+    private var live = false
+    private var last: BikeStatus? = null
+    private var bikeName = "bike"
+
+    // One GATT operation in flight at a time.
+    private val ops = ArrayDeque<() -> Boolean>()
+    private var busy = false
+
+    fun requiredPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    fun hasPermissions(ctx: Context) = requiredPermissions().all {
+        ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun start(ctx: Context) {
+        app = ctx.applicationContext
+        if (running) { report(); return }
+        running = true
+        connectOrScan()
+    }
+
+    fun stop() {
+        running = false
+        main.removeCallbacksAndMessages(null)
+        stopScan()
+        closeGatt()
+        live = false
+    }
+
+    /** Forget the remembered bike (the Android bond stays; remove it in Bluetooth settings). */
+    fun forget(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_ADDRESS).apply()
+        if (running) { stop(); start(ctx) }
+    }
+
+    fun rememberedAddress(ctx: Context): String? = prefs(ctx).getString(KEY_ADDRESS, null)
+
+    /** Queue a COMMAND write. False if not connected (the caller shows the reason). */
+    fun send(bytes: ByteArray): Boolean {
+        val g = gatt ?: return false
+        val c = commandChar ?: return false
+        if (!live) return false
+        enqueue { write(g, c, bytes) }
+        return true
+    }
+
+    // ---------------------------------------------------------------- connect / scan
+
+    private fun connectOrScan() {
+        if (!running) return
+        if (!hasPermissions(app)) { report("Bluetooth permission needed: open moto-11 on the phone"); return }
+        val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            report("Bluetooth is off")
+            retryLater()
+            return
+        }
+        val addr = rememberedAddress(app)
+        if (addr != null) {
+            report("Waiting for the bike (key on, in range)")
+            connect(adapter.getRemoteDevice(addr), autoConnect = true)
+        } else {
+            startScan()
+        }
+    }
+
+    private val scanCb = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            main.post {
+                if (!scanning) return@post
+                stopScan()
+                prefs(app).edit().putString(KEY_ADDRESS, result.device.address).apply()
+                connect(result.device, autoConnect = false)
+            }
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            main.post { scanning = false; report("Scan failed ($errorCode), retrying"); retryLater() }
+        }
+    }
+
+    private fun startScan() {
+        val scanner = app.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
+        if (scanner == null) { report("Bluetooth is off"); retryLater(); return }
+        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        scanner.startScan(listOf(filter), settings, scanCb)
+        scanning = true
+        report("Searching for a moto-11 bike")
+    }
+
+    private fun stopScan() {
+        if (!scanning) return
+        scanning = false
+        app.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner?.stopScan(scanCb)
+    }
+
+    private fun connect(device: BluetoothDevice, autoConnect: Boolean) {
+        closeGatt()
+        bikeName = device.name ?: device.address
+        gatt = device.connectGatt(app, autoConnect, gattCb, BluetoothDevice.TRANSPORT_LE)
+    }
+
+    private fun closeGatt() {
+        ops.clear(); busy = false
+        statusChar = null; commandChar = null
+        gatt?.close()
+        gatt = null
+    }
+
+    private fun retryLater() {
+        if (running) main.postDelayed({ connectOrScan() }, RETRY_MS)
+    }
+
+    // ---------------------------------------------------------------- GATT callbacks
+
+    private val gattCb = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            main.post {
+                if (g != gatt) return@post
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    report("Connected to $bikeName, setting up")
+                    // Give the stack a moment (bonded links encrypt first), then discover.
+                    main.postDelayed({ if (g == gatt) g.discoverServices() }, 300)
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    live = false
+                    closeGatt()
+                    report("Lost the bike, reconnecting")
+                    retryLater()
+                }
+            }
+        }
+
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            main.post {
+                if (g != gatt) return@post
+                val svc = g.getService(SERVICE)
+                statusChar = svc?.getCharacteristic(STATUS)
+                commandChar = svc?.getCharacteristic(COMMAND)
+                if (statusChar == null || commandChar == null) {
+                    report("$bikeName is not a moto-11 bike (forget it and search again)")
+                    return@post
+                }
+                // The first read of an encrypted characteristic makes Android pair: it shows the
+                // PIN prompt once, then the read completes (or fails and we retry below).
+                enqueue { g.readCharacteristic(statusChar) }
+            }
+        }
+
+        // API 33+ delivers the value as an argument; older versions only on the characteristic.
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            main.post { onRead(g, c, value, status) }
+        }
+
+        @Deprecated("API < 33")
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT >= 33) return
+            @Suppress("DEPRECATION") val v = c.value ?: ByteArray(0)
+            main.post { onRead(g, c, v, status) }
+        }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+            main.post { onStatusBytes(value) }
+        }
+
+        @Deprecated("API < 33")
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT >= 33) return
+            @Suppress("DEPRECATION") val v = c.value ?: ByteArray(0)
+            main.post { onStatusBytes(v) }
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            main.post {
+                if (g != gatt) return@post
+                if (status == BluetoothGatt.GATT_SUCCESS) { live = true; report() }
+                else report("Could not switch on updates ($status)")
+                next()
+            }
+        }
+
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            main.post {
+                if (status != BluetoothGatt.GATT_SUCCESS) report("Command not accepted ($status)")
+                next()
+            }
+        }
+    }
+
+    private fun onRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+        if (g != gatt) return
+        next()
+        if (c.uuid != STATUS) return
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            // Usually "insufficient authentication" while pairing is still going on.
+            report("Pairing with $bikeName: enter the PIN on the phone if asked")
+            main.postDelayed({ if (g == gatt) enqueue { g.readCharacteristic(statusChar) } }, RETRY_MS)
+            return
+        }
+        onStatusBytes(value)
+        enqueue { subscribe(g, c) }
+    }
+
+    private fun onStatusBytes(value: ByteArray) {
+        val raw = StatusCodec.decode(value)
+        if (raw == null) { report("$bikeName sends an unknown format: update the app"); return }
+        last = StatusCodec.toStatus(raw)
+        report()
+    }
+
+    // ---------------------------------------------------------------- GATT operations
+
+    private fun enqueue(op: () -> Boolean) {
+        ops.addLast(op)
+        if (!busy) next()
+    }
+
+    /** Start the next queued operation (called when the previous one completes). */
+    private fun next() {
+        busy = false
+        while (ops.isNotEmpty()) {
+            val op = ops.removeFirst()
+            if (op()) { busy = true; return }   // started: wait for its callback
+        }
+    }
+
+    private fun subscribe(g: BluetoothGatt, c: BluetoothGattCharacteristic): Boolean {
+        g.setCharacteristicNotification(c, true)
+        val d = c.getDescriptor(CCCD) ?: return false
+        val v = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        return if (Build.VERSION.SDK_INT >= 33) {
+            g.writeDescriptor(d, v) == BluetoothGatt.GATT_SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            d.value = v
+            @Suppress("DEPRECATION")
+            g.writeDescriptor(d)
+        }
+    }
+
+    private fun write(g: BluetoothGatt, c: BluetoothGattCharacteristic, bytes: ByteArray): Boolean {
+        val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        return if (Build.VERSION.SDK_INT >= 33) {
+            g.writeCharacteristic(c, bytes, type) == BluetoothGatt.GATT_SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            c.value = bytes
+            c.writeType = type
+            @Suppress("DEPRECATION")
+            g.writeCharacteristic(c)
+        }
+    }
+
+    // ---------------------------------------------------------------- reporting
+
+    private fun report(text: String? = null) {
+        val line = text ?: if (live) "Live: $bikeName" else "Connecting to $bikeName"
+        listener?.invoke(last, line, live)   // last known values stay visible while reconnecting
+    }
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

@@ -6,7 +6,10 @@ import android.os.Looper
 /** Supervisor states, same names as the firmware (ADR-0012). */
 enum class BikeState { SLEEP, ARMED, RUNNING, POWERED, OFF_DELAY }
 
-/** What a screen shows. Later this comes from the ESP's BLE Status characteristic. */
+/**
+ * What a screen shows: from the ESP's BLE STATUS characteristic (ble/StatusCodec.kt), or
+ * made up by FakeBike in demo mode.
+ */
 data class BikeStatus(
     val vbusVolts: Float,
     val state: BikeState,
@@ -16,6 +19,8 @@ data class BikeStatus(
     val gripsWanted: Boolean,
     val gripsOn: Boolean,
     val alert: String?,
+    val crashPending: Boolean = false,   // crash cancel window running: offer "Cancel"
+    val benchSim: Boolean = false,       // the ESP runs on simulated sensors (bench)
 )
 
 /**

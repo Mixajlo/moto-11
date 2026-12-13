@@ -175,7 +175,28 @@ phone) is in the script header and in `app/README.md`.
 .\tools\run-dhu.ps1 -Sdk D:\Android\Sdk     # if the SDK is not in the default place
 ```
 
-## Shared code — `moto_serial.py`
+## Build and install the app: `build-app.ps1`
+
+Builds the Android app in `app/` from the command line (no Android Studio window), runs its unit
+tests (`StatusCodecTest`: the BLE bytes match the firmware, ADR-0025), and with `-Install` puts it
+on the USB-connected phone and starts it. It uses the Gradle and Java that Android Studio already
+downloaded for the project (Gradle 8.9 can't run on Studio's bundled Java 25).
+
+```powershell
+.\tools\build-app.ps1                      # unit tests + debug APK
+.\tools\build-app.ps1 -Install             # ... then install and start it on the phone
+.\tools\build-app.ps1 -SkipTests -Install  # quick reinstall
+```
+
+## Screenshot a window: `screenshot-window.ps1`
+
+Saves a PNG of one program's window, by default the Android Auto Desktop Head Unit, into
+`tools\logs\` (or `-Out <file>`). Handy for checking a car-screen layout or attaching it to an issue.
+
+```powershell
+.\tools\screenshot-window.ps1                       # DHU -> tools\logs\dhu-<time>.png
+.\tools\screenshot-window.ps1 -Process notepad -Out C:\temp\n.png
+```## Shared code — `moto_serial.py`
 
 Port auto-detection (first CP210x), open without touching DTR/IO0 (so the ESP never drops
 into download mode), RTS-pulse reset, and the boot-clean / all-off checks.

@@ -92,8 +92,10 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
                 (`.nojekyll` → HTML served as-is, so Pages-facing docs are HTML; markdown like
                 ADRs is read on GitHub). (CC-BY-4.0)
 - `app/`      — Android app (Kotlin, Gradle; **open `app/` itself in Android Studio**, module
-                `mobile/`). Proof of concept: Android Auto status pane (Car App Library, IOT
-                category) on **demo data** (`FakeBike`), no BLE yet. See `app/README.md`. (MIT)
+                `mobile/`). Live over BLE (ADR-0025, `ble/BleBike.kt` + `ble/StatusCodec.kt`, which
+                mirrors `firmware/src/ble_proto.h`) or demo data (`FakeBike`), switchable; Android
+                Auto grid of tiles (Car App Library, IOT). Build/install: `tools/build-app.ps1`.
+                See `app/README.md`. (MIT)
 - `tools/`    — PC-side scripts that drive the ESP console (run with PlatformIO's Python,
                 which ships pyserial). `run-relay-test.ps1 [-Mode bench|bike]` = guided
                 relay/load walk-through in its own window. **Every reusable script Claude
@@ -159,6 +161,12 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
   fog → grips after recovery. START held (+ `crankHold` 1.5 s; 0 = off) holds both off. Edge-driven:
   console `on/off` is a bench bypass. Console: `loads`, `loads want <ch> <on|off>`,
   `sim start on|off`. Inputs are a plain `LoadInputs` struct filled in `main.cpp` (host-testable).
+- BLE app link (`src/ble_link.{h,cpp}`, wire format `src/ble_proto.{h,cpp}`, ADR-0025): NimBLE
+  2.x GATT server, one service `6d6f7431-0001-…`, STATUS (16 bytes, read + notify, on change
+  ≤ 2/s + 5 s keep-alive) and COMMAND (`01 <1-4> <0|1>` = want OUTn via the load manager, never
+  master; `02` = crash cancel). Encrypted + bonded with the fixed passkey `BLE_PASSKEY` in
+  `secrets.h`. Callbacks only queue; `loop()` applies. Console: `ble`, `ble unpair`. Flash is
+  at 86 % of an OTA slot; next step if tight is a custom partition table.
 - Current milestone: engine-run supervisor + runtime config + aux buttons proven on the bench
   (config persistence verified across a hardware reset); ESP→ULN2803→relay box on 12 V proven
   on the breadboard, all 5 channels, fail-OFF across reset (2026-11-09). **Supervisor proven on

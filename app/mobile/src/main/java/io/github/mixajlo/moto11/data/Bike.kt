@@ -1,0 +1,97 @@
+package io.github.mixajlo.moto11.data
+
+import android.content.Context
+import io.github.mixajlo.moto11.ble.BleBike
+import io.github.mixajlo.moto11.ble.StatusCodec
+
+/** Where the numbers come from. */
+enum class Source { BIKE, DEMO }
+
+/** Everything a screen needs: the status (null = nothing received yet), and the link line. */
+data class BikeView(
+    val status: BikeStatus?,
+    val source: Source,
+    val link: String,
+    val live: Boolean,
+)
+
+/**
+ * The one place screens get bike data from (phone screen and Android Auto alike), and send
+ * rider requests to. It forwards to the real ESP over BLE (BleBike) or to the demo stand-in
+ * (FakeBike), per a setting kept on the phone. The app never applies bike rules itself: it
+ * sends what the rider wants and shows what the ESP reports (ADR-0001, ADR-0025).
+ *
+ * Main thread only. The BLE link runs while at least one screen is listening.
+ */
+object Bike {
+    private const val PREFS = "moto11"
+    private const val KEY_SOURCE = "source"
+
+    private lateinit var app: Context
+    private val listeners = mutableListOf<(BikeView) -> Unit>()
+
+    var view = BikeView(null, Source.BIKE, "Not started", false)
+        private set
+
+    private val fakeListener: (BikeStatus) -> Unit = { publish(BikeView(it, Source.DEMO, "Demo data", true)) }
+
+    fun source(ctx: Context): Source =
+        if (ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SOURCE, null) == Source.DEMO.name)
+            Source.DEMO else Source.BIKE
+
+    fun setSource(ctx: Context, s: Source) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_SOURCE, s.name).apply()
+        if (listeners.isNotEmpty()) { stopFeed(); startFeed() }
+    }
+
+    fun addListener(ctx: Context, l: (BikeView) -> Unit) {
+        app = ctx.applicationContext
+        listeners += l
+        if (listeners.size == 1) startFeed() else l(view)
+    }
+
+    fun removeListener(l: (BikeView) -> Unit) {
+        listeners -= l
+        if (listeners.isEmpty()) stopFeed()
+    }
+
+    /** Re-try the BLE link, e.g. after the user granted the Bluetooth permission. */
+    fun restart() {
+        if (listeners.isNotEmpty()) { stopFeed(); startFeed() }
+    }
+
+    // Rider requests. Return a short reason when they can't be sent, else null.
+    fun requestFog(on: Boolean): String? = request(StatusCodec.OUT_FOG, on) { FakeBike.requestFog(on) }
+    fun requestGrips(on: Boolean): String? = request(StatusCodec.OUT_GRIPS, on) { FakeBike.requestGrips(on) }
+
+    fun cancelCrash(): String? =
+        if (view.source == Source.DEMO) null
+        else if (BleBike.send(StatusCodec.crashCancel())) null else "Not connected to the bike"
+
+    private fun request(output: Int, on: Boolean, demo: () -> Unit): String? {
+        if (view.source == Source.DEMO) { demo(); return null }
+        return if (BleBike.send(StatusCodec.setOutput(output, on))) null else "Not connected to the bike"
+    }
+
+    private fun startFeed() {
+        when (source(app)) {
+            Source.DEMO -> FakeBike.addListener(fakeListener)
+            Source.BIKE -> {
+                publish(BikeView(null, Source.BIKE, "Starting Bluetooth", false))
+                BleBike.listener = { status, link, live -> publish(BikeView(status, Source.BIKE, link, live)) }
+                BleBike.start(app)
+            }
+        }
+    }
+
+    private fun stopFeed() {
+        FakeBike.removeListener(fakeListener)
+        BleBike.listener = null
+        BleBike.stop()
+    }
+
+    private fun publish(v: BikeView) {
+        view = v
+        listeners.toList().forEach { it(v) }
+    }
+}
