@@ -1,0 +1,254 @@
+// ===== ble_link.cpp — see ble_link.h (ADR-0025) =====
+#include "ble_link.h"
+
+#include <NimBLEDevice.h>
+#include <string.h>
+
+#include "secrets.h"
+#include "ble_proto.h"
+#include "log.h"
+#include "relays.h"
+#include "loads.h"
+#include "supervisor.h"
+#include "sensors.h"
+#include "motion.h"
+
+#ifndef BLE_PASSKEY
+#error "Add  #define BLE_PASSKEY 123456  (your own 6 digits) to include/secrets.h - see secrets.h.example"
+#endif
+
+BleLink Ble;
+
+namespace {
+
+// 128-bit UUIDs: "moto1" prefix 6d6f7431, the 2nd group numbers the attribute.
+// Reserved in this service: 0004 CrashFlag, 0005 EventRead, 0006 EventAck, 0007 Config.
+const char* UUID_SERVICE = "6d6f7431-0001-4f0b-9a3c-2b1e5d7c8a90";
+const char* UUID_STATUS  = "6d6f7431-0002-4f0b-9a3c-2b1e5d7c8a90";
+const char* UUID_COMMAND = "6d6f7431-0003-4f0b-9a3c-2b1e5d7c8a90";
+
+constexpr uint32_t BUILD_EVERY_MS  = 250;    // re-sample the status this often
+constexpr uint32_t NOTIFY_MIN_MS   = 500;    // at most 2 notifications/s on changes
+constexpr uint32_t NOTIFY_KEEP_MS  = 5000;   // and one every 5 s even if nothing changed
+
+NimBLEServer*         server   = nullptr;
+NimBLECharacteristic* chStatus = nullptr;
+
+QueueHandle_t cmdQueue = nullptr;   // decoded commands, BLE task -> loop()
+
+// Link events, BLE task -> loop() (logged there: logging is not safe from the BLE task).
+enum EvType : uint8_t { EV_CONNECT, EV_DISCONNECT, EV_AUTH_OK, EV_AUTH_FAIL, EV_BAD_CMD, EV_SUBSCRIBE };
+struct LinkEvent { EvType type; int value; char addr[18]; };
+QueueHandle_t evQueue = nullptr;
+
+// Links that have STATUS notifications switched on (only those count as notified).
+volatile int subscribers = 0;
+
+void postEvent(EvType t, int value, const NimBLEConnInfo* ci) {
+  LinkEvent e{ t, value, "" };
+  if (ci) strlcpy(e.addr, ci->getAddress().toString().c_str(), sizeof(e.addr));
+  xQueueSend(evQueue, &e, 0);   // drop if full: it is only a log line
+}
+
+class ServerCb : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer*, NimBLEConnInfo& ci) override { postEvent(EV_CONNECT, 0, &ci); }
+
+  void onDisconnect(NimBLEServer*, NimBLEConnInfo& ci, int reason) override {
+    postEvent(EV_DISCONNECT, reason, &ci);
+    // advertiseOnDisconnect(true) restarts advertising by itself.
+  }
+
+  // We "display" a fixed PIN; the phone's user types it once when bonding.
+  uint32_t onPassKeyDisplay() override { return BLE_PASSKEY; }
+
+  void onAuthenticationComplete(NimBLEConnInfo& ci) override {
+    bool ok = ci.isEncrypted() && ci.isAuthenticated();
+    postEvent(ok ? EV_AUTH_OK : EV_AUTH_FAIL, ci.isBonded() ? 1 : 0, &ci);
+    if (!ok) server->disconnect(ci);   // wrong PIN / no MITM protection: drop the link
+  }
+};
+
+class CommandCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& ci) override {
+    NimBLEAttValue v = c->getValue();
+    bleproto::Command cmd;
+    if (bleproto::decodeCommand(v.data(), v.size(), cmd)) {
+      if (xQueueSend(cmdQueue, &cmd, 0) != pdTRUE) postEvent(EV_BAD_CMD, -1, &ci);  // queue full
+    } else {
+      postEvent(EV_BAD_CMD, v.size() ? v.data()[0] : -2, &ci);
+    }
+  }
+};
+
+class StatusCb : public NimBLECharacteristicCallbacks {
+  // subValue: 0 = off, 1 = notify, 2 = indicate. NimBLE also reports 0 when a
+  // subscribed link drops.
+  void onSubscribe(NimBLECharacteristic*, NimBLEConnInfo& ci, uint16_t subValue) override {
+    if (subValue) subscribers = subscribers + 1;
+    else if (subscribers > 0) subscribers = subscribers - 1;
+    postEvent(EV_SUBSCRIBE, subValue, &ci);
+  }
+};
+
+ServerCb  serverCb;
+CommandCb commandCb;
+StatusCb  statusCb;
+
+bleproto::Status snapshot(uint32_t now) {
+  using namespace bleproto;
+  Status s;
+  s.state  = static_cast<uint8_t>(Engine.state());
+  s.vbusMv = voltsToMv(Sensor.busVoltage());
+
+  uint8_t f = 0;
+  if (Engine.ignitionOn())      f |= F_IGNITION;
+  if (Engine.engineRunning())   f |= F_ENGINE;
+  if (Engine.chargeMarginal())  f |= F_CHARGE_LOW;
+  if (Loads.crankHold())        f |= F_CRANK;
+  if (Sensor.sim())             f |= F_SIM;
+  if (Motion.tipped())          f |= F_TIPPED;
+  if (Motion.moved())           f |= F_MOVED;
+  s.flags = f;
+
+  for (uint8_t i = 0; i < RELAY_COUNT && i < 8; i++) {
+    RelayId r = static_cast<RelayId>(i);
+    bool on = Relays.isOn(r);
+    bool want = (r == RELAY_MASTER) ? on : Loads.wanted(r);
+    if (on)   s.outOn     |= 1 << i;
+    if (want) s.outWanted |= 1 << i;
+    if (r != RELAY_MASTER && want && Loads.blockedWhy(r) != WHY_NONE) s.outHeld |= 1 << i;
+  }
+  s.shedLevel  = Loads.shedLevel();
+  s.crash      = static_cast<uint8_t>(Motion.crash());
+  s.lastEvent  = static_cast<uint8_t>(Motion.lastEvent());
+  s.crashLeftS = msToSecs(Motion.crashLeftMs(now));
+  s.timerLeftS = msToSecs(Engine.timeLeftMs());
+  s.tiltDeg    = degToU8(Motion.tiltDeg());
+  return s;
+}
+
+const char* relayLabel(uint8_t i) { return Relays.name(static_cast<RelayId>(i)); }
+
+}  // namespace
+
+void BleLink::begin(const char* deviceName) {
+  cmdQueue = xQueueCreate(8, sizeof(bleproto::Command));
+  evQueue  = xQueueCreate(8, sizeof(LinkEvent));
+
+  NimBLEDevice::init(deviceName);
+  // Bond + MITM + LE Secure Connections; we can only "display" (a fixed PIN).
+  NimBLEDevice::setSecurityAuth(true, true, true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
+  NimBLEDevice::setSecurityPasskey(BLE_PASSKEY);
+
+  server = NimBLEDevice::createServer();
+  server->setCallbacks(&serverCb, false);
+  server->advertiseOnDisconnect(true);
+
+  NimBLEService* svc = server->createService(UUID_SERVICE);
+  chStatus = svc->createCharacteristic(
+      UUID_STATUS,
+      NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN |
+      NIMBLE_PROPERTY::NOTIFY);
+  chStatus->setCallbacks(&statusCb);
+  NimBLECharacteristic* chCmd = svc->createCharacteristic(
+      UUID_COMMAND,
+      NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
+  chCmd->setCallbacks(&commandCb);   // not owned/deleted by NimBLE
+
+  uint8_t buf[bleproto::STATUS_LEN];
+  bleproto::encodeStatus(snapshot(millis()), buf);
+  chStatus->setValue(buf, sizeof(buf));
+  svc->start();
+
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->setName(deviceName);
+  adv->addServiceUUID(UUID_SERVICE);
+  adv->enableScanResponse(true);   // the 128-bit UUID + name don't both fit in 31 bytes
+  started_ = adv->start();
+  LOGI("BLE: advertising as \"%s\" (%s), %d bonded", deviceName,
+       started_ ? "ok" : "FAILED", bonds());
+}
+
+uint8_t BleLink::connected() const { return server ? server->getConnectedCount() : 0; }
+int     BleLink::bonds() const { return started_ ? NimBLEDevice::getNumBonds() : 0; }
+
+bool BleLink::clearBonds() {
+  if (!started_) return false;
+  // Drop open links first so nobody keeps using keys we are about to delete.
+  for (uint16_t h : server->getPeerDevices()) server->disconnect(h);
+  return NimBLEDevice::deleteAllBonds();
+}
+
+void BleLink::sendStatus(uint32_t now) {
+  uint8_t buf[bleproto::STATUS_LEN];
+  bleproto::encodeStatus(snapshot(now), buf);
+  bool changed = !haveLast_ || memcmp(buf, last_, sizeof(buf)) != 0;
+  if (changed) {
+    chStatus->setValue(buf, sizeof(buf));   // reads always get the fresh value
+    memcpy(last_, buf, sizeof(buf));
+    haveLast_ = true;
+  }
+  if (connected() == 0) subscribers = 0;   // belt and braces
+  if (subscribers <= 0) return;           // nobody listening: reads still get the value
+  uint32_t since = now - lastNotify_;
+  if ((changed && since >= NOTIFY_MIN_MS) || since >= NOTIFY_KEEP_MS) {
+    chStatus->setValue(buf, sizeof(buf));
+    if (chStatus->notify()) notifies++;
+    lastNotify_ = now;
+  }
+}
+
+void BleLink::update() {
+  if (!started_) return;
+  uint32_t now = millis();
+
+  LinkEvent e;
+  while (xQueueReceive(evQueue, &e, 0) == pdTRUE) {
+    switch (e.type) {
+      case EV_CONNECT:    LOGI("BLE: %s connected", e.addr); break;
+      case EV_DISCONNECT: LOGI("BLE: %s disconnected (reason 0x%X)", e.addr, e.value); break;
+      case EV_AUTH_OK:    LOGI("BLE: %s paired%s", e.addr, e.value ? " + bonded" : ""); break;
+      case EV_AUTH_FAIL:  LOGW("BLE: %s pairing failed (wrong PIN?) - dropped", e.addr); break;
+      case EV_SUBSCRIBE:  LOGI("BLE: %s status updates %s", e.addr, e.value ? "on" : "off"); break;
+      case EV_BAD_CMD:    rejected++; LOGW("BLE: %s bad command (op %d) ignored", e.addr, e.value); break;
+    }
+  }
+
+  bleproto::Command c;
+  while (xQueueReceive(cmdQueue, &c, 0) == pdTRUE) {
+    commands++;
+    if (c.op == bleproto::OP_SET_OUTPUT) {
+      LOGI("BLE: want %s %s", relayLabel(c.output), c.on ? "on" : "off");
+      Loads.request(static_cast<RelayId>(c.output), c.on);
+    } else if (c.op == bleproto::OP_CRASH_CANCEL) {
+      LOGI("BLE: crash cancel");
+      Motion.cancelCrash(now);
+    }
+    lastBuild_ = 0;   // show the result straight away
+    lastNotify_ = now - NOTIFY_MIN_MS;
+  }
+
+  if (lastBuild_ == 0 || now - lastBuild_ >= BUILD_EVERY_MS) {
+    lastBuild_ = now ? now : 1;
+    sendStatus(now);
+  }
+}
+
+void BleLink::printTo(void (*outln)(const char*)) const {
+  char l[96];
+  snprintf(l, sizeof(l), "BLE: %s   connected %u   bonded %d   PIN in secrets.h",
+           started_ ? "advertising" : "NOT started", connected(), bonds());
+  outln(l);
+  snprintf(l, sizeof(l), "  subscribed %d   status notifies %lu   commands %lu   rejected %lu", subscribers,
+           (unsigned long)notifies, (unsigned long)commands, (unsigned long)rejected);
+  outln(l);
+  if (!server) return;
+  for (uint16_t h : server->getPeerDevices()) {
+    NimBLEConnInfo ci = server->getPeerInfoByHandle(h);
+    snprintf(l, sizeof(l), "  peer %s  %s%s%s", ci.getAddress().toString().c_str(),
+             ci.isEncrypted() ? "encrypted" : "NOT encrypted",
+             ci.isAuthenticated() ? " + PIN" : "", ci.isBonded() ? " + bonded" : "");
+    outln(l);
+  }
+}

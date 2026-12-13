@@ -14,6 +14,7 @@
 #include "loads.h"
 #include "motion.h"
 #include "pins.h"
+#include "ble_link.h"
 
 namespace {
 
@@ -60,6 +61,8 @@ void printHelp() {
   outln("                     change + persist what a button does");
   outln("  btn reset          restore the default button mapping");
   outln("  btn ring <on|off>  on = factory loop wiring, off = one wire per button");
+  outln("  ble                app link: advertising, connected phones, bonds, counters");
+  outln("  ble unpair         forget every bonded phone/tablet (they pair again with the PIN)");
   outln("  help | ?           this list");
   outln("  channels: master  fog  grip  spare  aux");
   outln("(onboard LED: heartbeat when all off, solid ON when any relay is on)");
@@ -449,6 +452,9 @@ void dispatch(char* line) {
   } else if (!strcasecmp(cmd, "crash") && arg && !strcasecmp(arg, "cancel")) {
     Motion.cancelCrash(millis());
     printMotion();
+  } else if (!strcasecmp(cmd, "ble")) {
+    if (arg && !strcasecmp(arg, "unpair")) outln(Ble.clearBonds() ? "all bonds deleted" : "unpair failed");
+    Ble.printTo([](const char* s) { outln(s); });
   } else if (!strcasecmp(cmd, "i2c")) {
     i2cScan();
   } else if (!strcasecmp(cmd, "config")) {

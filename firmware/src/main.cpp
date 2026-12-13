@@ -24,6 +24,7 @@
 #include "buttons.h"
 #include "loads.h"
 #include "motion.h"
+#include "ble_link.h"
 
 #ifndef DEVICE_NAME
 #define DEVICE_NAME "vstrom-esp"   // fallback if no build flag is set
@@ -89,6 +90,8 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.printf("WiFi: connecting to \"%s\" in the background...\n", WIFI_SSID);
 
+  Ble.begin(DEVICE_NAME);   // app link (ADR-0025): status + commands, PIN-bonded
+
   consoleBegin();
   Serial.println("Bench relay console live on USB serial. Type 'help'.");
 }
@@ -112,6 +115,7 @@ void loop() {
   li.chargeMarginal = Engine.chargeMarginal();
   li.cranking       = Sensor.cranking();
   Loads.update(li);
+  Ble.update();          // apply app commands, notify status (ADR-0025)
 
   // IMU security/crash logic (ADR-0020): ~100 Hz, matching the MPU's output rate.
   if (Sensor.imuPresent() && millis() - lastImu >= 10) {

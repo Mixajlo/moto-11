@@ -46,3 +46,11 @@ g++ -std=c++17 -DMOTO_DEBUG=1 \
     -o "$TMP/moto_motion_test"
 "$TMP/moto_motion_test"
 echo "native motion tests: PASS"
+
+g++ -std=c++17 -Wall -Wextra \
+    -I src \
+    test_host/test_ble_proto_native.cpp \
+    src/ble_proto.cpp \
+    -o "$TMP/moto_ble_test"
+"$TMP/moto_ble_test"
+echo "native BLE protocol tests: PASS"

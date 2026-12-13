@@ -33,3 +33,4 @@ editing history.
 - [0022](0022-pwm-expansion-board.md) — PWM expansion board on the I²C header (PCA9685 + 4× 8 A MOSFET); mainboard capped at four relay outputs
 - [0023](0023-dashboard-mode-tablet-or-projected.md) — Dashboard mode setting: full Android tablet or projected Android Auto screen (amends 0001/0006)
 - [0024](0024-phone-app-display-setups-tablet-battery.md) — *Proposed:* hybrid phone/tablet app with combinable hub + dashboard roles (phone as display, spare phone/tablet as dashboard); ESP-managed tablet battery charging on OUT4 (builds on 0023; to be reconciled with it)
+- [0025](0025-ble-gatt-service-v1.md) — BLE GATT service v1: 16-byte STATUS (read/notify) + COMMAND (want OUT1–4, crash cancel), passkey-bonded, NimBLE (builds on 0006/0023)
