@@ -4,21 +4,40 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Play upload key: never in the repo. tools/build-app.ps1 -Release sets these from the key file
+// (default ~\.moto11\upload-key.jks) and the password you type; without them a release build
+// stays unsigned (fine for checking that it builds, not for Play).
+val uploadStore: String? = System.getenv("MOTO11_UPLOAD_STORE")
+val uploadPassword: String? = System.getenv("MOTO11_UPLOAD_PASSWORD")
+
 android {
     namespace = "io.github.mixajlo.moto11"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.mixajlo.moto11"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-ui"
+        targetSdk = 36          // Play: new apps and updates must target Android 16 since 2026-08-31
+        // Bump versionCode by 1 for every upload to Play (Play refuses a code it has seen).
+        versionCode = 4
+        versionName = "0.4.0"
+    }
+
+    signingConfigs {
+        if (uploadStore != null && uploadPassword != null) {
+            create("upload") {
+                storeFile = file(uploadStore)
+                storePassword = uploadPassword
+                keyAlias = System.getenv("MOTO11_UPLOAD_ALIAS") ?: "upload"
+                keyPassword = uploadPassword       // PKCS12 key: one password for store and key
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("upload")?.let { signingConfig = it }
         }
     }
 

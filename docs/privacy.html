@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moto-11 app privacy policy</title>
+<style>
+  :root{
+    --bg:#f6f8fa; --panel:#ffffff; --line:#e2e7ec;
+    --ink:#1a2230; --dim:#5a6675; --blue:#0072B2;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  main{max-width:760px; margin:0 auto; padding:56px 20px 56px}
+  h1{font-size:28px; margin:0 0 6px}
+  .meta{color:var(--dim); font-size:14px; margin:0 0 28px}
+  h2{font-size:19px; margin:32px 0 8px}
+  p, li{font-size:16px}
+  .summary{
+    background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--blue);
+    border-radius:12px; padding:16px 18px;
+  }
+  table{width:100%; border-collapse:collapse; background:var(--panel); font-size:15px}
+  th, td{border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top}
+  th{background:#eef2f6}
+  a{color:var(--blue)}
+  code{font-family:ui-monospace,Consolas,monospace; font-size:.9em}
+  footer{margin-top:40px; color:var(--dim); font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>moto-11 app privacy policy</h1>
+  <p class="meta">App: moto-11 (Android, package <code>io.github.mixajlo.moto11</code>) &middot; Effective 14 December 2026</p>
+
+  <div class="summary">
+    <p><strong>Summary:</strong> the moto-11 app talks only to your own moto-11 controller on your
+    motorcycle, over Bluetooth Low Energy. It has no internet permission, so it cannot send anything
+    to us or to anyone else. There are no accounts, no ads, no analytics and no tracking.</p>
+  </div>
+
+  <h2>Who we are</h2>
+  <p>moto-11 is an open-source hobby project: an ESP32-based controller for a motorcycle's
+  accessories (lights, heated grips and similar), plus this Android app to see and switch them.
+  The source code is public at
+  <a href="https://github.com/Mixajlo/moto-11">github.com/Mixajlo/moto-11</a>.</p>
+
+  <h2>What the app does with data</h2>
+  <table>
+    <tr><th>Data</th><th>Where it goes</th><th>Why</th></tr>
+    <tr>
+      <td>Bike status (battery voltage, engine state, which outputs are on, alerts)</td>
+      <td>Read from your controller over Bluetooth; shown on your phone, tablet or car screen; not stored</td>
+      <td>To show you the bike's state</td>
+    </tr>
+    <tr>
+      <td>Commands (switch an output on/off, cancel a crash alert, rename the bike or an output, pick an icon)</td>
+      <td>Sent over Bluetooth to your controller only</td>
+      <td>To control your bike's accessories</td>
+    </tr>
+    <tr>
+      <td>Bike name, output names and icons</td>
+      <td>Stored on your controller (not on our servers; there are none)</td>
+      <td>So every phone paired with the bike shows the same names</td>
+    </tr>
+    <tr>
+      <td>The Bluetooth address of your controller, and display settings (demo or real bike, text size, which outputs to show and their order)</td>
+      <td>Stored on your device only</td>
+      <td>To reconnect to your bike and remember how you like the screen</td>
+    </tr>
+  </table>
+  <p>The app collects no personal data and shares no data with anyone. Nothing leaves the
+  phone except the Bluetooth link to your own controller.</p>
+
+  <h2>Permissions</h2>
+  <ul>
+    <li><strong>Nearby devices (Bluetooth scan and connect):</strong> to find and connect to your
+    moto-11 controller. On Android 12 and newer the scan is marked as not used for location.</li>
+    <li><strong>Location (Android 11 and older only):</strong> older Android versions require it
+    for any Bluetooth scan. The app does not read or store your location.</li>
+    <li><strong>Notifications and a foreground service:</strong> while connected, the app keeps the
+    Bluetooth link open in the background and shows a notification with the bike's state and a
+    Stop button.</li>
+  </ul>
+
+  <h2>Backups</h2>
+  <p>Android's own device backup (to your Google account) may include the app's small settings
+  file described above. That backup is controlled by you in Android's settings, not by us.</p>
+
+  <h2>Children</h2>
+  <p>The app is meant for motorcycle owners and is not directed at children.</p>
+
+  <h2>Deleting your data</h2>
+  <p>Uninstalling the app, or clearing its storage in Android's settings, removes everything it
+  stored on the device. Names stored on the controller can be reset from the app or the
+  controller's console.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If this policy changes, the new version is published on this page with a new date. Questions:
+  open an issue at
+  <a href="https://github.com/Mixajlo/moto-11/issues">github.com/Mixajlo/moto-11/issues</a>.</p>
+
+  <footer>moto-11 &middot; <a href="index.html">project home</a></footer>
+</main>
+</body>
+</html>

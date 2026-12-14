@@ -48,11 +48,25 @@ Build, test and install without opening Android Studio: `.\tools\build-app.ps1 -
 > **SMS**, because Play restricts apps that send SMS on their own (emergency exception or an
 > internet alert service instead).
 
+## Release build (Play)
+
+- Targets **Android 16 (API 36)**, as Play requires for new apps and updates since 2026-08-31
+  (AGP 8.10, Gradle 8.11.1). Bump `versionCode` in `mobile/build.gradle.kts` for every upload.
+- **Upload key, once:** `.\tools\build-app.ps1 -NewKey` → `~\.moto11\upload-key.jks` (outside
+  the repo). Back up the file and its password.
+- **Signed bundle:** `.\tools\build-app.ps1 -Release` asks for the key password (never stored) and
+  writes `mobile\build\outputs\bundle\release\mobile-release.aab`. Use Play App Signing.
+- Release builds accept only the real Android Auto hosts (`MotoCarAppService`); debug builds accept
+  any host, so the DHU keeps working.
+- **Privacy policy** for the Play listing: `https://mixajlo.github.io/moto-11/privacy.html`
+  (source `docs/privacy.html`). The app has no INTERNET permission and collects no data, which is
+  also what the Data safety form should say.
+
 ## Layout
 
 | Path | What |
 |---|---|
-| `settings.gradle.kts`, `build.gradle.kts` | Gradle project (AGP 8.7, Kotlin 2.0, Gradle 8.9) |
+| `settings.gradle.kts`, `build.gradle.kts` | Gradle project (AGP 8.10, Kotlin 2.0, Gradle 8.11.1) |
 | `mobile/` | The phone app module (package `io.github.mixajlo.moto11`) |
 | `mobile/src/main/AndroidManifest.xml` | The `CarAppService` with the **IOT** car-app category |
 | `mobile/src/main/java/.../car/` | Android Auto: service → session → `StatusScreen` |

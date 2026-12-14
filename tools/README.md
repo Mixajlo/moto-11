@@ -187,14 +187,19 @@ phone, plus "Unknown sources" in Android Auto's developer settings) is in the sc
 
 Builds the Android app in `app/` from the command line (no Android Studio window), runs its unit
 tests (`StatusCodecTest`: the BLE bytes match the firmware, ADR-0025), and with `-Install` puts it
-on the USB-connected phone and starts it. It uses the Gradle and Java that Android Studio already
-downloaded for the project (Gradle 8.9 can't run on Studio's bundled Java 25).
+on the USB-connected phone and starts it. It uses the Gradle version named in
+`app\gradle\wrapper\gradle-wrapper.properties` (already downloaded by Android Studio) and a JBR 17/21
+(Gradle 8.x can't run on Studio's bundled Java 25). For Google Play: `-NewKey` creates the upload key
+once (`~\.moto11\upload-key.jks`, outside the repo; back it up with its password), and `-Release`
+asks for that password and builds the signed AAB.
 
 ```powershell
 .\tools\build-app.ps1                      # unit tests + debug APK
 .\tools\build-app.ps1 -Install             # ... then install and start it on the phone
 .\tools\build-app.ps1 -SkipTests -Install  # quick reinstall
 .\tools\build-app.ps1 -SkipTests -Install -Device emulator   # on the tablet emulator
+.\tools\build-app.ps1 -NewKey              # once: create the Play upload key
+.\tools\build-app.ps1 -Release             # unit tests + signed AAB for Play
 ```
 
 With the phone and the emulator both attached, `-Device emulator`, `-Device usb` or `-Device <serial>`

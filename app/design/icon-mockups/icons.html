@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>moto-11 launcher icon options</title>
+<style>
+  body{margin:0; background:#202124; color:#fff; font-family:Segoe UI,Roboto,sans-serif}
+  .row{display:flex; gap:36px; padding:28px 36px; align-items:flex-start}
+  .opt{text-align:center}
+  .opt h2{font-size:22px; margin:0 0 12px}
+  .opt p{font-size:15px; color:#ccc; margin:10px 0 0; max-width:280px}
+  .pair{display:flex; gap:14px; justify-content:center; align-items:flex-end}
+  svg.big{width:260px; height:260px}
+  svg.small{width:64px; height:64px}
+</style>
+</head>
+<body>
+<!-- Each icon: 108x108 adaptive-icon canvas, clipped to a rounded square like most launchers.
+     Okabe-Ito blue #0072B2 background, white mark. Letters are hand-drawn strokes (no font), so
+     they convert 1:1 to an Android vector drawable. -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <clipPath id="sq"><rect x="0" y="0" width="108" height="108" rx="26"/></clipPath>
+
+    <!-- "moto", lowercase, x-height 12, 56 wide, origin = top-left of the x-height box -->
+    <g id="moto" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0,12 V2 M0,5 Q0,0 4,0 Q7.5,0 7.5,4 V12 M7.5,4 Q7.5,0 11,0 Q15,0 15,4 V12"/>
+      <circle cx="24" cy="6" r="6"/>
+      <path d="M37,-4 V8 Q37,12 41,12 M33,1 H41"/>
+      <circle cx="50" cy="6" r="6"/>
+    </g>
+
+    <!-- "11" with flagged ones, 32 wide x 26 high, origin top-left; fill comes from the <use> -->
+    <g id="eleven">
+      <path d="M7,0 h7 v26 h-7 v-19 l-4,3 l-3,-5 z"/>
+      <path d="M25,0 h7 v26 h-7 v-19 l-4,3 l-3,-5 z"/>
+    </g>
+
+    <g id="iconA">
+      <rect width="108" height="108" fill="#0072B2"/>
+      <use href="#moto" transform="translate(26,30)"/>
+      <use href="#eleven" fill="#fff" transform="translate(32,52) scale(1.375)"/>
+    </g>
+    <g id="iconB">
+      <rect width="108" height="108" fill="#0072B2"/>
+      <use href="#eleven" fill="#fff" transform="translate(32,24) scale(1.375)"/>
+      <use href="#moto" transform="translate(26,68)"/>
+    </g>
+    <g id="iconC">
+      <rect width="108" height="108" fill="#0072B2"/>
+      <use href="#moto" transform="translate(26,28)"/>
+      <rect x="30" y="50" width="48" height="32" rx="7" fill="#fff"/>
+      <use href="#eleven" fill="#0072B2" transform="translate(38,53)"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="row">
+  <div class="opt">
+    <h2>A: "moto" over a big "11"</h2>
+    <div class="pair">
+      <svg class="big" viewBox="0 0 108 108"><g clip-path="url(#sq)"><use href="#iconA"/></g></svg>
+      <svg class="small" viewBox="0 0 108 108"><g clip-path="url(#sq)"><use href="#iconA"/></g></svg>
+    </div>
+    <p>Word on top, number below. Both readable at home-screen size.</p>
+  </div>
+
+  <div class="opt">
+    <h2>B: big "11", "moto" under it</h2>
+    <div class="pair">
+      <svg class="big" viewBox="0 0 108 108"><g clip-path="url(#sq)"><use href="#iconB"/></g></svg>
+      <svg class="small" viewBox="0 0 108 108"><g clip-path="url(#sq)"><use href="#iconB"/></g></svg>
+    </div>
+    <p>The number leads, the word reads like a label underneath.</p>
+  </div>
+
+  <div class="opt">
+    <h2>C: "moto" + "11" on a number plate</h2>
+    <div class="pair">
+      <svg class="big" viewBox="0 0 108 108"><g clip-path="url(#sq)"><use href="#iconC"/></g></svg>
+      <svg class="small" viewBox="0 0 108 108"><g clip-path="url(#sq)"><use href="#iconC"/></g></svg>
+    </div>
+    <p>"11" cut out of a white race-number plate. Strong at small size.</p>
+  </div>
+</div>
+</body>
+</html>

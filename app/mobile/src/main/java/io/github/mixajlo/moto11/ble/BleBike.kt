@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
@@ -386,7 +387,7 @@ object BleBike {
         val d = c.getDescriptor(CCCD) ?: return false
         val v = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         return if (Build.VERSION.SDK_INT >= 33) {
-            g.writeDescriptor(d, v) == BluetoothGatt.GATT_SUCCESS
+            g.writeDescriptor(d, v) == BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
             d.value = v
@@ -398,7 +399,7 @@ object BleBike {
     private fun write(g: BluetoothGatt, c: BluetoothGattCharacteristic, bytes: ByteArray): Boolean {
         val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         return if (Build.VERSION.SDK_INT >= 33) {
-            g.writeCharacteristic(c, bytes, type) == BluetoothGatt.GATT_SUCCESS
+            g.writeCharacteristic(c, bytes, type) == BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
             c.value = bytes

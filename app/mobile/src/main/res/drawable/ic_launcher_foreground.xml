@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon foreground (adaptive icon, 108 dp canvas, inside the 66 dp safe zone):
+     "moto" over a big "11", white, hand-drawn (no font). Same drawable is the monochrome themed
+     icon. Design source: app/design/icon-mockups/icons.html, option A. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- "moto": round strokes, x-height 12, top-left of the x-height box at (26,30) -->
+    <group android:translateX="26" android:translateY="30">
+        <!-- m -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M0,12 V2 M0,5 Q0,0 4,0 Q7.5,0 7.5,4 V12 M7.5,4 Q7.5,0 11,0 Q15,0 15,4 V12" />
+        <!-- o -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4"
+            android:pathData="M18,6 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <!-- t -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M37,-4 V8 Q37,12 41,12 M33,1 H41" />
+        <!-- o -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4"
+            android:pathData="M44,6 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    </group>
+
+    <!-- "11": flagged ones, 32 x 26 drawn at 1.375x from (32,52) -->
+    <group
+        android:translateX="32"
+        android:translateY="52"
+        android:scaleX="1.375"
+        android:scaleY="1.375">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M7,0 h7 v26 h-7 v-19 l-4,3 l-3,-5 z M25,0 h7 v26 h-7 v-19 l-4,3 l-3,-5 z" />
+    </group>
+</vector>
