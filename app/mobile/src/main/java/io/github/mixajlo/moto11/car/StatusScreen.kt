@@ -9,6 +9,12 @@ import androidx.car.app.model.GridItem
 import androidx.car.app.model.GridTemplate
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.Template
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -83,8 +89,13 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         val list = ItemList.Builder()
         // One tile per output, under the rider's own name (ADR-0021).
         UiPrefs.arrange(s.outputs).forEach { o ->   // this phone's order; hidden outputs left out
-            list.addItem(tile(o.icon.drawable,
-                "${o.name} ${outText(o.on, o.wanted)}", tapHint(o.wanted, canSend),
+            val look = OutLook.of(o.on, o.wanted)
+            // WAITING says why (as on the phone); the tile can still be tapped to drop the wish.
+            val second = if (look == OutLook.WAITING && canSend) o.heldReason?.let(::carReason)
+                             ?: tapHint(o.wanted, canSend)
+                         else tapHint(o.wanted, canSend)
+            list.addItem(stateTile(o.icon.drawable, look,
+                "${o.name} ${outText(o.on, o.wanted)}", second,
                 if (canSend) ({ Bike.requestOutput(o.number, !o.wanted) }) else null))
         }
         list.addItem(alertTile(s, canSend))
@@ -136,9 +147,66 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         return b.build()
     }
 
+    /**
+     * An output tile whose icon also shows the state by SHAPE (colourblind-safe, and the host
+     * tints icons one colour anyway): ON = solid ring, WAITING = dashed ring, OFF = faded icon
+     * with a slash. The word ON/OFF/WAITING in the title stays the main signal.
+     */
+    private fun stateTile(icon: Int, look: OutLook, title: String, text: String,
+                          onClick: (() -> String?)?): GridItem {
+        val b = GridItem.Builder()
+            .setTitle(title)
+            .setText(text)
+            .setImage(CarIcon.Builder(IconCompat.createWithBitmap(stateIcon(icon, look))).build(),
+                GridItem.IMAGE_TYPE_ICON)
+        if (onClick != null) {
+            b.setOnClickListener {
+                onClick()?.let { CarToast.makeText(carContext, it, CarToast.LENGTH_SHORT).show() }
+            }
+        }
+        return b.build()
+    }
+
+    private val iconCache = HashMap<Pair<Int, OutLook>, Bitmap>()
+
+    private fun stateIcon(res: Int, look: OutLook): Bitmap = iconCache.getOrPut(res to look) {
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 7f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val inset = 30
+        ContextCompat.getDrawable(carContext, res)?.mutate()?.let { d ->
+            d.setBounds(inset, inset, size - inset, size - inset)
+            d.alpha = if (look == OutLook.OFF) 110 else 255
+            d.draw(c)
+        }
+        val r = size / 2f - 6f
+        when (look) {
+            OutLook.ON -> c.drawCircle(size / 2f, size / 2f, r, stroke)
+            OutLook.WAITING -> c.drawCircle(size / 2f, size / 2f, r,
+                Paint(stroke).apply { pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f) })
+            OutLook.OFF -> c.drawLine(22f, 22f, size - 22f, size - 22f, stroke)
+        }
+        bmp
+    }
+
+    private enum class OutLook {
+        ON, WAITING, OFF;
+        companion object {
+            fun of(on: Boolean, wanted: Boolean) = when { on -> ON; wanted -> WAITING; else -> OFF }
+        }
+    }
+
+    /** Car tiles are narrow: "held: charging low" -> "charging low", the engine one shorter. */
+    private fun carReason(why: String) =
+        if (why == "waits for the engine") "needs engine" else why.removePrefix("held: ")
+
     private fun chargeText(s: BikeStatus) = when {
         s.state != BikeState.RUNNING -> "engine off"
-        s.chargeMarginal -> "CHARGING LOW"
+        s.chargeMarginal -> "LOW CHARGE"
         else -> "charging"
     }
 

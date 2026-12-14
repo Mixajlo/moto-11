@@ -207,6 +207,20 @@ phones first need Developer options > **USB debugging (Security settings)**.
 .\tools\phone-as-tablet.ps1 -Reset        # back to normal
 ```
 
+## Android Auto on the PC: `run-android-auto.ps1`
+
+Shows the app's Android Auto screen in Google's Desktop Head Unit (DHU, SDK Manager > SDK Tools >
+Android Auto Desktop Head Unit Emulator), fed by the USB-connected phone. Once on the phone: Android
+Auto settings > tap **Version** 10× (developer mode), then the ⋮ menu > **Start head unit server**, and
+in Developer settings turn on **Unknown sources** (so the sideloaded app is listed). The emulator
+images only carry an Android Auto stub, so use a real phone. `-Screenshot` saves the DHU window to
+`tools\logs\android-auto-<time>.png`.
+
+```powershell
+.\tools\run-android-auto.ps1 -Device HE8D5XFMJRD6CUUW   # forward port 5277 + start the DHU
+.\tools\run-android-auto.ps1 -Screenshot                # PNG of the DHU window
+```
+
 ## Design mockups to PNG: `render-mockups.ps1`
 
 Renders the HTML layout mockups in `app\design\<folder>\*.html` to PNG with Edge (headless), next to
