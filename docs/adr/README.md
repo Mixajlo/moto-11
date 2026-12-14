@@ -34,3 +34,4 @@ editing history.
 - [0023](0023-dashboard-mode-tablet-or-projected.md) — Dashboard mode setting: full Android tablet or projected Android Auto screen (amends 0001/0006)
 - [0024](0024-phone-app-display-setups-tablet-battery.md) — *Proposed:* hybrid phone/tablet app with combinable hub + dashboard roles (phone as display, spare phone/tablet as dashboard); ESP-managed tablet battery charging on OUT4 (builds on 0023; to be reconciled with it)
 - [0025](0025-ble-gatt-service-v1.md) — BLE GATT service v1: 16-byte STATUS (read/notify) + COMMAND (want OUT1–4, crash cancel), passkey-bonded, NimBLE (builds on 0006/0023)
+- [0026](0026-per-output-behaviour.md) — *Proposed:* per-output behaviour (runs with engine/key, shed all-at-once, off while starting, at key-on, off/hold after key-off) with presets; box hold after key-off (tablet on a direct feed); battery guard; refines 0021
