@@ -39,12 +39,13 @@ data class BikeStatus(
 /**
  * Stand-in for the ESP during the proof of concept: no Bluetooth, made-up numbers.
  *
- * It mirrors the firmware rules so the screens behave as they will for real:
- * the app only records what the rider *wants*; what is actually on is decided here
- * ("the ESP"): OUT2 is engine-only and is shed first when charging is low, as the
- * firmware's default per-output policy (ADR-0019 / ADR-0021). Names are generic and
- * renameable, like on the real bike. The real app replaces this object with a BLE client and
- * never applies these rules itself (ADR-0001: the ESP decides, screens only render).
+ * It mirrors the firmware rules (ADR-0026 defaults) so the screens behave as they will for
+ * real: the app only records what the rider *wants*; what is actually on is decided here
+ * ("the ESP"). OUT1 = light (shed, stays 30 s after key-off), OUT2 = heater (engine-only,
+ * shed, off at key-off), OUT3/OUT4 = plain. Shedding takes all shed outputs off at once. The
+ * key-off simulation is the moment the 30 s have passed (box still held); the battery guard
+ * cuts everything. Names and icons are renameable like on the real bike. The real app uses
+ * the BLE client instead and never applies these rules itself (ADR-0001).
  *
  * All calls and listener callbacks happen on the main thread.
  */
@@ -56,6 +57,12 @@ object FakeBike {
 
     private var engineRunning = true
     private var lowCharge = false
+    private var keyOff = false        // simulated: 30 s after key-off, box still held
+    private var lowBattery = false    // simulated: battery guard cut the box
+
+    // Firmware default behaviour per output (ADR-0026): engine-only, shed. OUT1 light, OUT2 heater.
+    private val engineOnly = booleanArrayOf(false, true, false, false)
+    private val shed = booleanArrayOf(true, true, false, false)
     private val wanted = BooleanArray(4)
     private val names = Array(4) { defaultOutputName(it + 1) }
     private val icons = Array(4) { OutputIcon.SWITCH }
@@ -94,8 +101,12 @@ object FakeBike {
     // Simulation controls (phone screen only).
     fun setEngineRunning(running: Boolean) { engineRunning = running; publish() }
     fun setLowCharge(low: Boolean) { lowCharge = low; publish() }
+    fun setKeyOff(off: Boolean) { keyOff = off; if (off) engineRunning = false; publish() }
+    fun setLowBattery(low: Boolean) { lowBattery = low; publish() }
     val isEngineRunning get() = engineRunning
     val isLowCharge get() = lowCharge
+    val isKeyOff get() = keyOff
+    val isLowBattery get() = lowBattery
 
     private fun publish() {
         status = compute()
@@ -104,34 +115,41 @@ object FakeBike {
 
     private fun compute(): BikeStatus {
         val base = when {
+            lowBattery -> 11.8f
             !engineRunning -> 12.6f
             lowCharge -> 13.2f
             else -> 13.9f
         }
         val wobble = ((tick % 5) - 2) * 0.05f
-        val state = if (engineRunning) BikeState.RUNNING else BikeState.POWERED
+        val state = when {
+            lowBattery -> if (keyOff) BikeState.SLEEP else BikeState.ARMED   // guard cut the box
+            keyOff -> BikeState.OFF_DELAY
+            engineRunning -> BikeState.RUNNING
+            else -> BikeState.POWERED
+        }
         val marginal = engineRunning && lowCharge
-        val on = BooleanArray(4) { i ->
-            when (i + 1) {
-                2 -> wanted[i] && engineRunning && !marginal   // engine-only, shed first
-                else -> wanted[i]   // (OUT1 is shed only after 30 s more: not simulated)
+        // Same order of reasons as the firmware (and StatusCodec): key off, engine, charge.
+        val why = Array(4) { i ->
+            when {
+                !wanted[i] -> null
+                lowBattery -> "held: battery low"               // the guard cut the box
+                keyOff -> "held: key off"                       // past its 30 s (no "hold" set)
+                engineOnly[i] && !engineRunning -> "waits for the engine"
+                shed[i] && marginal -> "held: charging low"
+                else -> null
             }
         }
         // Real alerts only; a held output shows its reason on its own card.
-        val alert = if (marginal) "Charging low" else null
+        val alert = when {
+            lowBattery -> "Battery low: outputs off"
+            marginal -> "Charging low"
+            else -> null
+        }
         return BikeStatus(
             vbusVolts = base + wobble,
             state = state,
             chargeMarginal = marginal,
-            outputs = List(4) {
-                val held = wanted[it] && !on[it]
-                val why = when {
-                    !held -> null
-                    !engineRunning -> "waits for the engine"
-                    else -> "held: charging low"
-                }
-                Output(it + 1, names[it], on[it], wanted[it], icons[it], why)
-            },
+            outputs = List(4) { Output(it + 1, names[it], wanted[it] && why[it] == null, wanted[it], icons[it], why[it]) },
             alert = alert,
         )
     }

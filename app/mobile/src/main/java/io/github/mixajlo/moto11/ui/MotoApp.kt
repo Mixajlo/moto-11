@@ -128,10 +128,12 @@ interface BikeActions {
     fun forget()
     fun simEngine(running: Boolean)
     fun simLowCharge(low: Boolean)
+    fun simKeyOff(off: Boolean)
+    fun simLowBattery(low: Boolean)
 }
 
 /** Demo-only simulation switches (FakeBike), shown in Settings. */
-data class SimState(val engineRunning: Boolean, val lowCharge: Boolean)
+data class SimState(val engineRunning: Boolean, val lowCharge: Boolean, val keyOff: Boolean, val lowBattery: Boolean)
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     BIKE("Bike", Icons.Filled.Home),
@@ -685,6 +687,14 @@ private fun SettingsTab(view: BikeView, sim: SimState, actions: BikeActions, wid
                         modifier = Modifier.weight(1f)) { actions.simEngine(!sim.engineRunning) }
                     Choice(if (sim.lowCharge) "Charging normal" else "Charging low", selected = false,
                         modifier = Modifier.weight(1f)) { actions.simLowCharge(!sim.lowCharge) }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Key off = the moment 30 s after key-off: outputs without "hold" are off.
+                    Choice(if (sim.keyOff) "Key on" else "Key off (30 s later)", selected = false,
+                        modifier = Modifier.weight(1f)) { actions.simKeyOff(!sim.keyOff) }
+                    Choice(if (sim.lowBattery) "Battery normal" else "Battery low (guard)", selected = false,
+                        modifier = Modifier.weight(1f)) { actions.simLowBattery(!sim.lowBattery) }
                 }
             }
         }

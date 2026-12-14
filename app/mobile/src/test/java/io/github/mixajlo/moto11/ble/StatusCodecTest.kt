@@ -51,9 +51,33 @@ class StatusCodecTest {
             bytes(0x01, 0x00, 0x70, 0x30, 0x10, 0x02, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0x01))!!)
         assertEquals(BikeState.SLEEP, s.state)
         assertEquals(12.4f, s.vbusVolts, 0.0005f)
-        assertTrue(s.outputs[0].on && s.outputs[0].wanted)
+        // Fog's relay was energised, but the master (bit 0) was off in SLEEP: the box was dead.
+        assertFalse(s.outputs[0].on)
+        assertTrue(s.outputs[0].wanted && s.outputs[0].waiting)
+        assertEquals("held: key off", s.outputs[0].heldReason)
         assertFalse(s.outputs[1].on || s.outputs[1].wanted)
         assertNull(s.alert)
+    }
+
+    @Test fun masterOffMeansNothingIsReallyOn() {
+        // ARMED (state 1), key on (flag 1), master off, OUT1 relay on + wanted.
+        val armed = StatusCodec.toStatus(StatusCodec.decode(
+            bytes(1, 1, 0x30, 0x31, 0x01, 0x02, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0))!!)
+        assertFalse(armed.outputs[0].on)
+        assertEquals("waits for the engine", armed.outputs[0].heldReason)   // box powers up at engine start
+
+        // Battery guard cut (flag bit 7), key on, master off, OUT1 wanted.
+        val guard = StatusCodec.toStatus(StatusCodec.decode(
+            bytes(1, 1, 0x18, 0x2E, 0x81, 0x02, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0))!!)
+        assertEquals("Battery low: outputs off", guard.alert)
+        assertFalse(guard.outputs[0].on)
+        assertEquals("held: battery low", guard.outputs[0].heldReason)
+
+        // OFF_DELAY (state 4), key off, master on, OUT1 wanted but held (past its 30 s).
+        val keyOff = StatusCodec.toStatus(StatusCodec.decode(
+            bytes(1, 4, 0x38, 0x31, 0x00, 0x01, 0x03, 0x02, 0, 0, 0, 0, 0, 0, 0, 0))!!)
+        assertEquals("held: key off", keyOff.outputs[0].heldReason)
+        assertNull(keyOff.alert)
     }
 
     @Test fun gripsWaitingForTheEngine() {

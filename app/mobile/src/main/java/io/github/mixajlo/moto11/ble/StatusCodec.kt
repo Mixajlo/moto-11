@@ -35,6 +35,7 @@ object StatusCodec {
     const val F_SIM = 1 shl 4
     const val F_TIPPED = 1 shl 5
     const val F_MOVED = 1 shl 6
+    const val F_LOW_BATT = 1 shl 7   // the battery guard cut the box (ADR-0026), until the engine runs
 
     /** Switched outputs OUT1-OUT4 (relay index 1-4; 0 is the master relay, never switched here). */
     const val OUTPUTS = 4
@@ -85,22 +86,30 @@ object StatusCodec {
     /** [labels] = OUT1-OUT4 names + icons from the OUTPUT NAMES characteristic (defaults if unknown). */
     fun toStatus(r: Raw, labels: Labels = Labels.DEFAULT): BikeStatus {
         val engine = r.flag(F_ENGINE)
+        // The master relay powers the whole box: with it off (ARMED before the engine starts, after
+        // the battery guard, SLEEP) no output is really on, even if its own relay is energised.
+        val masterOn = r.on(0)
         val outputs = List(OUTPUTS) { i ->
             val n = i + 1
-            // Why the ESP holds a wanted output off, as far as STATUS tells (crank, engine, charge).
+            val reallyOn = r.on(n) && masterOn
+            // Why a wanted output is off, as far as STATUS tells (box, key, crank, engine, charge).
             val why = when {
-                !r.held(n) -> null
+                !r.wanted(n) || reallyOn -> null
+                !masterOn && r.flag(F_LOW_BATT) -> "held: battery low"
+                !r.flag(F_IGNITION) -> "held: key off"      // after key-off (30 s or session over)
+                !masterOn -> "waits for the engine"          // the box powers up when the engine runs
                 r.flag(F_CRANK) -> "held: starting"
                 !engine -> "waits for the engine"
                 else -> "held: charging low"
             }
-            Output(n, labels.names.getOrNull(i) ?: defaultOutputName(n), r.on(n), r.wanted(n),
+            Output(n, labels.names.getOrNull(i) ?: defaultOutputName(n), reallyOn, r.wanted(n),
                 OutputIcon.of(labels.icons.getOrElse(i) { 0 }), why)
         }
         // Real alerts only. A held output is not an alert: its card says why (heldReason).
         val alert = when {
             r.crash == CRASH_PENDING -> "CRASH alert in ${r.crashLeftS} s"
             r.crash == CRASH_CONFIRMED -> "CRASH alert sent"
+            r.flag(F_LOW_BATT) -> "Battery low: outputs off"   // battery guard (ADR-0026)
             r.flag(F_TIPPED) -> "Bike is down"
             r.flag(F_CHARGE_LOW) -> "Charging low"
             r.flag(F_MOVED) -> "Bike moved while parked"

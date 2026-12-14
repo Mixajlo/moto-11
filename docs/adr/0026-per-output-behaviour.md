@@ -2,7 +2,9 @@
 
 - Status: Proposed (owner's answers to A–E folded in 2026-12-14). **Firmware implemented
   2026-12-14** (loads, supervisor box hold + battery guard, NVS, console, BLE `06` / `0009`,
-  host tests); not yet run on the bench, app part not built.
+  host tests); not yet run on the bench. App 2026-12-14: shows "held: key off" / "held:
+  battery low" and the battery-low alert, demo mirrors the defaults; the behaviour settings
+  stay console-only on purpose (owner: not for app users to change).
 - Date: 2026-12-14
 - Deciders: Miki
 - Refines: [ADR-0021](0021-generic-outputs-per-output-config.md) (the behaviour fields it agreed but never built).

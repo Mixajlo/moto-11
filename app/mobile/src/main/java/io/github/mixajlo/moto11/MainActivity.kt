@@ -35,11 +35,11 @@ class MainActivity : ComponentActivity() {
     private companion object { const val REQ_BT = 1 }
 
     private var view by mutableStateOf(Bike.view)
-    private var sim by mutableStateOf(SimState(FakeBike.isEngineRunning, FakeBike.isLowCharge))
+    private var sim by mutableStateOf(SimState(FakeBike.isEngineRunning, FakeBike.isLowCharge, FakeBike.isKeyOff, FakeBike.isLowBattery))
 
     private val listener: (BikeView) -> Unit = {
         view = it
-        sim = SimState(FakeBike.isEngineRunning, FakeBike.isLowCharge)
+        sim = SimState(FakeBike.isEngineRunning, FakeBike.isLowCharge, FakeBike.isKeyOff, FakeBike.isLowBattery)
     }
 
     private val actions = object : BikeActions {
@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
         override fun forget() = BleBike.forget(this@MainActivity)
         override fun simEngine(running: Boolean) = FakeBike.setEngineRunning(running)
         override fun simLowCharge(low: Boolean) = FakeBike.setLowCharge(low)
+        override fun simKeyOff(off: Boolean) = FakeBike.setKeyOff(off)
+        override fun simLowBattery(low: Boolean) = FakeBike.setLowBattery(low)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
