@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="mock.css"><script src="mock.js"></script>
+<style>
+  .cluster { flex: 1; display: grid; grid-template-columns: 1fr 1fr 0.7fr; gap: 12px; margin-top: 6px; align-items: stretch; }
+  .g { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .side { padding: 22px; display: flex; flex-direction: column; justify-content: space-between; }
+  .side .lines { display: flex; flex-direction: column; gap: 16px; font-size: 22px; }
+  .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; height: 132px; margin-top: 12px; }
+  .strip .out { padding: 14px 18px; flex-direction: row; align-items: center; gap: 16px; justify-content: flex-start; }
+  .strip .out .name { font-size: 18px; font-weight: 500; } .strip .out .state { font-size: 26px; }
+</style></head>
+<body><script>
+function dial(value, unit, label, frac, ticks, from = 0) {
+  // 240-degree dial; frac = 0..1 of the sweep.
+  const r = 135, cx = 160, cy = 165, a0 = 150, sweep = 240;
+  const pt = f => { const a = (a0 + sweep * f) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const [x0, y0] = pt(0), [x1, y1] = pt(1), [xv, yv] = pt(frac), [xs, ys] = pt(from);
+  const large = sweep * Math.abs(frac - from) > 180 ? 1 : 0;
+  let t = '';
+  ticks.forEach(([f, txt]) => { const [tx, ty] = pt(f); const [ix, iy] = [cx + (tx - cx) * .8, cy + (ty - cy) * .8];
+    t += `<text x="${ix}" y="${iy + 5}" fill="#B4BAC0" font-size="14" text-anchor="middle">${txt}</text>`; });
+  return `<svg width="320" height="300" viewBox="0 0 320 300">
+    <path d="M${x0},${y0} A${r},${r} 0 1,1 ${x1},${y1}" fill="none" stroke="#262A2E" stroke-width="20" stroke-linecap="round"/>
+    <path d="M${xs},${ys} A${r},${r} 0 ${large},1 ${xv},${yv}" fill="none" stroke="#56B4E9" stroke-width="20" stroke-linecap="round"/>
+    ${t}
+    <text x="${cx}" y="${cy + 12}" fill="#F2F2F2" font-size="64" font-weight="300" text-anchor="middle">${value}</text>
+    <text x="${cx}" y="${cy + 46}" fill="#B4BAC0" font-size="20" text-anchor="middle">${unit}</text>
+    <text x="${cx}" y="${cy + 120}" fill="#B4BAC0" font-size="16" font-weight="600" letter-spacing="1" text-anchor="middle">${label}</text>
+  </svg>`;
+}
+document.write(frame(`
+  <div class="cluster">
+    <div class="card g">${dial('13.85', 'V', 'BATTERY', (13.85 - 11) / 4, [[0, '11'], [0.5, '13'], [1, '15']])}</div>
+    <div class="card g">${dial('12°', 'right', 'LEAN · max 31°', 0.5 + 12 / 120, [[0, '60 L'], [0.5, '0'], [1, '60 R']], 0.5)}</div>
+    <div class="card side">
+      <div><div style="font-size:58px; font-weight:300">14:32</div><div class="dim" style="font-size:18px">riding 0:47</div></div>
+      <div class="lines">
+        <div class="line">${icon('engine', 28)}Running</div>
+        <div class="line">${icon('charge', 28)}Charging</div>
+        <div class="line dim">${icon('bell', 28)}No alerts</div>
+      </div>
+    </div>
+  </div>
+  <div class="strip">${OUTPUTS.map(o => `
+    <div class="out ${o.state}">${icon(o.icon, 40, 'ic')}
+      <div><div class="name">${o.name}</div><div class="state">${o.state}</div></div>
+    </div>`).join('')}
+  </div>`));
+</script><div class="cap">Option C: gauge cluster (mockup)</div></body></html>

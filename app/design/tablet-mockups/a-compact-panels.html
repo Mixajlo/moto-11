@@ -1,0 +1,60 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="mock.css"><script src="mock.js"></script>
+<style>
+  .relays { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; height: 200px; margin-top: 6px; }
+  .relays .out .head { font-size: 20px; } .relays .out .state { font-size: 30px; } .relays .out .detail { font-size: 14px; }
+  .panels { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr 0.85fr; gap: 12px; margin-top: 12px; }
+  .panel { padding: 18px 20px; display: flex; flex-direction: column; }
+  .volt { font-size: 84px; font-weight: 300; line-height: 1; margin-top: 6px; }
+  .volt small { font-size: 32px; color: var(--dim); }
+  .spark { margin-top: 10px; flex: 1; }
+  .lines { display: flex; flex-direction: column; gap: 10px; font-size: 19px; margin-top: 8px; }
+  .gauge { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .big { font-size: 64px; font-weight: 300; }
+</style></head>
+<body><script>
+document.write(frame(`
+  <div class="relays">${OUTPUTS.map(o => `
+    <div class="out ${o.state}">
+      <div class="head">${icon(o.icon, 34, 'ic')}${o.name}</div>
+      <div><div class="state">${o.state}</div><div class="detail">${o.detail}</div></div>
+    </div>`).join('')}
+  </div>
+  <div class="panels">
+    <div class="card panel">
+      <div class="lbl">BATTERY</div>
+      <div class="volt">13.85<small> V</small></div>
+      <div class="dim" style="font-size:13px; text-align:right; margin-top:8px">- - - 13.6 V = charging OK</div>
+      <svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none">
+        <line x1="0" y1="18" x2="300" y2="18" stroke="#5A6066" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+        <polyline fill="none" stroke="#56B4E9" stroke-width="3" vector-effect="non-scaling-stroke" points="0,60 20,52 40,30 60,22 80,14 100,16 120,12 140,15 160,11 180,13 200,10 220,14 240,12 260,11 280,13 300,12"/>
+      </svg>
+      <div class="dim" style="font-size:13px; display:flex; justify-content:space-between"><span>10 min ago</span><span>now</span></div>
+      <div class="lines">
+        <div class="line">${icon('engine', 24)}Running</div>
+        <div class="line">${icon('charge', 24)}Charging</div>
+      </div>
+    </div>
+    <div class="card panel">
+      <div class="lbl">LEAN</div>
+      <div class="gauge">
+        <svg width="260" height="190" viewBox="0 0 260 190">
+          <path d="M30,160 A100,100 0 0,1 230,160" fill="none" stroke="#262A2E" stroke-width="18" stroke-linecap="round"/>
+          <path d="M130,60 A100,100 0 0,1 148,61.6" fill="none" stroke="#56B4E9" stroke-width="18"/>
+          <line x1="130" y1="160" x2="151" y2="62" stroke="#F2F2F2" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="130" cy="160" r="8" fill="#F2F2F2"/>
+          <text x="22" y="185" fill="#B4BAC0" font-size="13">L</text><text x="232" y="185" fill="#B4BAC0" font-size="13">R</text>
+          <text x="130" y="125" fill="#F2F2F2" font-size="34" text-anchor="middle" font-weight="300">12°</text>
+        </svg>
+      </div>
+      <div class="dim" style="font-size:16px; text-align:center">max L 31° · max R 27°</div>
+    </div>
+    <div class="card panel">
+      <div class="lbl">RIDE</div>
+      <div class="big" style="margin-top:8px">14:32</div>
+      <div class="dim" style="font-size:18px; margin-top:4px">riding 0:47</div>
+      <div style="flex:1"></div>
+      <div class="lines"><div class="line dim">${icon('bell', 24)}No alerts</div></div>
+    </div>
+  </div>`));
+</script><div class="cap">Option A: compact relays + info panels (mockup)</div></body></html>

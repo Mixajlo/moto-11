@@ -152,7 +152,7 @@ object BleBike {
 
     private fun connectOrScan() {
         if (!running) return
-        if (!hasPermissions(app)) { report("Bluetooth permission needed: open moto-11 on the phone"); return }
+        if (!hasPermissions(app)) { report("Bluetooth permission needed: open moto-11 on this device and allow it"); return }
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) {
             report("Bluetooth is off")
@@ -328,7 +328,7 @@ object BleBike {
         if (c.uuid != STATUS) return
         if (status != BluetoothGatt.GATT_SUCCESS) {
             // Usually "insufficient authentication" while pairing is still going on.
-            report("Pairing with $bikeName: enter the PIN on the phone if asked")
+            report("Pairing with $bikeName: enter the PIN on this device if asked")
             main.postDelayed({ if (g == gatt) enqueue { g.readCharacteristic(statusChar) } }, RETRY_MS)
             return
         }

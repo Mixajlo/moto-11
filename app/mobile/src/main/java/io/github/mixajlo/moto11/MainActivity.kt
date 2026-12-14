@@ -24,6 +24,7 @@ import io.github.mixajlo.moto11.ui.BikeActions
 import io.github.mixajlo.moto11.ui.MotoApp
 import io.github.mixajlo.moto11.ui.MotoTheme
 import io.github.mixajlo.moto11.ui.SimState
+import io.github.mixajlo.moto11.ui.UiPrefs
 
 /**
  * Phone/tablet screen (ui/MotoApp.kt): live bike status and controls, the real-bike/demo switch,
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        UiPrefs.load(this)   // this device's dashboard settings (order, hidden outputs, text size)
         setContent { MotoTheme { MotoApp(view, sim, actions) } }
     }
 

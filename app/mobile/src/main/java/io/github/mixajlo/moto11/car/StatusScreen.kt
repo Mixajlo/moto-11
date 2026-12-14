@@ -20,6 +20,7 @@ import io.github.mixajlo.moto11.data.BikeStatus
 import io.github.mixajlo.moto11.data.BikeView
 import io.github.mixajlo.moto11.data.Source
 import io.github.mixajlo.moto11.link.BikeLinkService
+import io.github.mixajlo.moto11.ui.UiPrefs
 import java.util.Locale
 
 /**
@@ -48,6 +49,7 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
 
     init {
         lifecycle.addObserver(this)
+        UiPrefs.load(carContext)   // the car screen can start without the phone app open
     }
 
     override fun onStart(owner: LifecycleOwner) {
@@ -80,7 +82,7 @@ class StatusScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         val canSend = v.live || v.source == Source.DEMO
         val list = ItemList.Builder()
         // One tile per output, under the rider's own name (ADR-0021).
-        s.outputs.forEach { o ->
+        UiPrefs.arrange(s.outputs).forEach { o ->   // this phone's order; hidden outputs left out
             list.addItem(tile(o.icon.drawable,
                 "${o.name} ${outText(o.on, o.wanted)}", tapHint(o.wanted, canSend),
                 if (canSend) ({ Bike.requestOutput(o.number, !o.wanted) }) else null))

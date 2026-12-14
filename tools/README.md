@@ -206,6 +206,17 @@ phones first need Developer options > **USB debugging (Security settings)**.
 .\tools\phone-as-tablet.ps1 -Reset        # back to normal
 ```
 
+## Design mockups to PNG: `render-mockups.ps1`
+
+Renders the HTML layout mockups in `app\design\<folder>\*.html` to PNG with Edge (headless), next to
+the HTML files, so layout ideas can be compared as pictures before any app code. Default folder
+`tablet-mockups`, 1280 x 800 (a landscape tablet in dp). `-Open` shows the PNGs afterwards.
+
+```powershell
+.\tools\render-mockups.ps1 -Open
+.\tools\render-mockups.ps1 -Folder phone-mockups -Width 412 -Height 915
+```
+
 ## Tablet emulator: `run-tablet-emulator.ps1`
 
 Starts an Android **tablet emulator** for the app's TABLET-mode layout (ADR-0023) when no real

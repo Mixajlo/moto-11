@@ -62,7 +62,9 @@ class StatusCodecTest {
             StatusCodec.Labels(listOf("Fog", "Grips", "Relay 3", "Relay 4"), listOf(1, 2, 0, 0)))
         assertEquals(OutputIcon.GRIPS, s.outputs[1].icon)
         assertEquals(BikeState.POWERED, s.state)
-        assertEquals("Grips waits for the engine", s.alert)   // uses the rider's own name
+        assertNull(s.alert)                                     // held is not an alert any more...
+        assertEquals("waits for the engine", s.outputs[1].heldReason)   // ...the card says why
+        assertNull(s.outputs[0].heldReason)
     }
 
     @Test fun rejectsShortOrNewerFormats() {

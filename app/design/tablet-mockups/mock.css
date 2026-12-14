@@ -1,0 +1,34 @@
+/* Tablet mockups: 1280 x 800 dp (Galaxy Tab Active5 class, landscape). App palette (Theme.kt). */
+:root {
+  --bg: #111315; --surface: #1C1F22; --high: #262A2E; --outline: #5A6066;
+  --text: #F2F2F2; --dim: #B4BAC0;
+  --on: #009E73; --wait: #F0E442; --alert: #D55E00; --info: #56B4E9;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 800px; overflow: hidden; background: var(--bg); color: var(--text);
+  font-family: Roboto, "Segoe UI", Arial, sans-serif; }
+body { display: flex; }
+.rail { width: 48px; background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 22px;
+  color: var(--dim); padding-bottom: 10px; }
+.rail .toggle { height: 28px; width: 100%; display: flex; align-items: center; justify-content: center;
+  border-bottom: 1px solid var(--high); margin-bottom: -6px; }
+.rail .ri { padding: 4px 8px; border-radius: 999px; display: flex; }
+.rail .ri.sel { background: var(--high); color: var(--text); outline: 1.5px solid var(--info); }
+.main { flex: 1; display: flex; flex-direction: column; padding: 0 12px 12px 12px; min-width: 0; }
+.top { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.top .title { font-size: 16px; font-weight: 600; }
+.chip { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--on); color: #000; }
+.card { background: var(--surface); border-radius: 20px; }
+.dim { color: var(--dim); }
+/* output tile states: filled = ON, outline = OFF, dashed yellow = WAITING */
+.out { border-radius: 20px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;
+  background: var(--surface); border: 2px solid var(--outline); color: var(--text); }
+.out.ON { background: var(--on); border-color: var(--on); color: #000; }
+.out.WAITING { border: 3px dashed var(--wait); }
+.out.WAITING .state, .out.WAITING .ic { color: var(--wait); }
+.out .head { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.out .state { font-weight: 700; letter-spacing: .3px; }
+.out .detail { opacity: .8; }
+.line { display: flex; align-items: center; gap: 12px; font-weight: 500; }
+.lbl { font-size: 13px; font-weight: 600; color: var(--dim); letter-spacing: .4px; }
+.cap { position: fixed; left: 60px; bottom: 6px; font-size: 11px; color: #6c737a; }

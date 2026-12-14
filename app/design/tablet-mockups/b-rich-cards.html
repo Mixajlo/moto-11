@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="mock.css"><script src="mock.js"></script>
+<style>
+  .wrap { flex: 1; display: grid; grid-template-columns: 0.62fr 1.6fr; gap: 12px; margin-top: 6px; }
+  .status { padding: 16px; display: flex; flex-direction: column; }
+  .volt { font-size: 92px; font-weight: 300; line-height: 1; margin: auto 0; }
+  .volt small { font-size: 36px; color: var(--dim); }
+  .lines { display: flex; flex-direction: column; gap: 12px; font-size: 22px; border-top: 1px solid var(--high); padding-top: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; }
+  .out { padding: 22px 26px; }
+  .out .head { font-size: 28px; gap: 14px; }
+  .mid { display: flex; align-items: center; gap: 26px; }
+  .bigicon { opacity: .9; }
+  .sw { width: 120px; height: 62px; border-radius: 999px; position: relative; border: 3px solid currentColor; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 7px; width: 42px; height: 42px; border-radius: 50%; background: currentColor; }
+  .ON .sw::after { right: 7px; } .OFF .sw::after, .WAITING .sw::after { left: 7px; }
+  .WAITING .sw { border-style: dashed; color: var(--wait); }
+  .out .state { font-size: 42px; } .out .detail { font-size: 19px; }
+</style></head>
+<body><script>
+document.write(frame(`
+  <div class="wrap">
+    <div class="card status">
+      <div class="lbl" style="font-size:18px">Battery</div>
+      <div class="volt">13.85<small> V</small></div>
+      <div class="lines">
+        <div class="line">${icon('engine', 30)}Running</div>
+        <div class="line">${icon('charge', 30)}Charging</div>
+        <div class="line dim">${icon('bell', 30)}No alerts</div>
+      </div>
+    </div>
+    <div class="grid">${OUTPUTS.map(o => `
+      <div class="out ${o.state}">
+        <div class="head">${icon(o.icon, 40, 'ic')}${o.name}</div>
+        <div class="mid"><div class="sw"></div>
+          <div><div class="state">${o.state}</div><div class="detail">${o.detail}</div></div></div>
+      </div>`).join('')}
+    </div>
+  </div>`));
+</script><div class="cap">Option B: today's 2 x 2, richer cards (mockup)</div></body></html>

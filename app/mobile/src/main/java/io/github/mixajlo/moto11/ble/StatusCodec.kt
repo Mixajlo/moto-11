@@ -87,19 +87,22 @@ object StatusCodec {
         val engine = r.flag(F_ENGINE)
         val outputs = List(OUTPUTS) { i ->
             val n = i + 1
+            // Why the ESP holds a wanted output off, as far as STATUS tells (crank, engine, charge).
+            val why = when {
+                !r.held(n) -> null
+                r.flag(F_CRANK) -> "held: starting"
+                !engine -> "waits for the engine"
+                else -> "held: charging low"
+            }
             Output(n, labels.names.getOrNull(i) ?: defaultOutputName(n), r.on(n), r.wanted(n),
-                OutputIcon.of(labels.icons.getOrElse(i) { 0 }))
+                OutputIcon.of(labels.icons.getOrElse(i) { 0 }), why)
         }
-        // The first output the ESP holds off, with the reason it can tell us.
-        val held = outputs.firstOrNull { r.held(it.number) }
+        // Real alerts only. A held output is not an alert: its card says why (heldReason).
         val alert = when {
             r.crash == CRASH_PENDING -> "CRASH alert in ${r.crashLeftS} s"
             r.crash == CRASH_CONFIRMED -> "CRASH alert sent"
             r.flag(F_TIPPED) -> "Bike is down"
             r.flag(F_CHARGE_LOW) -> "Charging low"
-            held != null && r.flag(F_CRANK) -> "${held.name} held off (starting)"
-            held != null && !engine -> "${held.name} waits for the engine"
-            held != null -> "${held.name} held off (charging)"
             r.flag(F_MOVED) -> "Bike moved while parked"
             else -> null
         }

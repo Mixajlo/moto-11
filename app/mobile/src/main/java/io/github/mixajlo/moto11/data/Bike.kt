@@ -118,7 +118,27 @@ object Bike {
         BleBike.stop()
     }
 
+    /**
+     * When each output (1-4) was last seen turning on, by this app (elapsedRealtime ms), or null
+     * while it is off. Only as good as the link: after a reconnect it counts from the reconnect.
+     */
+    private val onSince = arrayOfNulls<Long>(4)
+
+    /** Minutes OUTn has been on (as seen by the app), or null if it is off or unknown. */
+    fun minutesOn(output: Int): Long? =
+        onSince.getOrNull(output - 1)?.let { (android.os.SystemClock.elapsedRealtime() - it) / 60_000 }
+
     private fun publish(v: BikeView) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val outs = v.status?.outputs
+        for (i in 0 until 4) {
+            val on = outs?.getOrNull(i)?.on
+            onSince[i] = when (on) {
+                true -> onSince[i] ?: now      // just turned on (or first seen on)
+                false -> null
+                null -> onSince[i]             // no data right now: keep what we had
+            }
+        }
         view = v
         listeners.toList().forEach { it(v) }
     }

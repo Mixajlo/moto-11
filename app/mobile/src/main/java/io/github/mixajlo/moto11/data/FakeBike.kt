@@ -13,6 +13,7 @@ data class Output(
     val on: Boolean,
     val wanted: Boolean,
     val icon: OutputIcon = OutputIcon.SWITCH,   // picked by the rider, stored on the ESP
+    val heldReason: String? = null,             // why the ESP holds it off ("waits for the engine"...)
 ) {
     /** The rider wants it, but the ESP holds it off (engine not running, charging low...). */
     val waiting get() = wanted && !on
@@ -116,16 +117,21 @@ object FakeBike {
                 else -> wanted[i]   // (OUT1 is shed only after 30 s more: not simulated)
             }
         }
-        val alert = when {
-            marginal -> "Charging low"
-            wanted[1] && !engineRunning -> "${names[1]} waits for the engine"
-            else -> null
-        }
+        // Real alerts only; a held output shows its reason on its own card.
+        val alert = if (marginal) "Charging low" else null
         return BikeStatus(
             vbusVolts = base + wobble,
             state = state,
             chargeMarginal = marginal,
-            outputs = List(4) { Output(it + 1, names[it], on[it], wanted[it], icons[it]) },
+            outputs = List(4) {
+                val held = wanted[it] && !on[it]
+                val why = when {
+                    !held -> null
+                    !engineRunning -> "waits for the engine"
+                    else -> "held: charging low"
+                }
+                Output(it + 1, names[it], on[it], wanted[it], icons[it], why)
+            },
             alert = alert,
         )
     }

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
@@ -71,6 +73,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.SideEffect
 import android.view.WindowManager
 import androidx.compose.ui.text.TextRange
@@ -101,6 +108,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mixajlo.moto11.R
 import io.github.mixajlo.moto11.ble.StatusCodec
+import io.github.mixajlo.moto11.data.Bike
 import io.github.mixajlo.moto11.data.BikeState
 import io.github.mixajlo.moto11.data.BikeStatus
 import io.github.mixajlo.moto11.data.BikeView
@@ -141,6 +149,15 @@ private val WIDE = 600.dp
  */
 @Composable
 fun MotoApp(view: BikeView, sim: SimState, actions: BikeActions) {
+    // This device's text size (Settings > This device) scales every sp in the app.
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * UiPrefs.textSize.scale)) {
+        MotoAppBody(view, sim, actions)
+    }
+}
+
+@Composable
+private fun MotoAppBody(view: BikeView, sim: SimState, actions: BikeActions) {
     var tab by rememberSaveable { mutableStateOf(Tab.BIKE) }
     var editing by rememberSaveable { mutableStateOf(EDIT_NONE) }   // name/icon page, over everything
     var railCollapsed by rememberSaveable { mutableStateOf(true) }   // side menu: icons only (default)
@@ -259,14 +276,48 @@ private fun TabContent(tab: Tab, view: BikeView, sim: SimState, actions: BikeAct
 
 @Composable
 private fun Header(view: BikeView) {
-    Row(
-        // A slim bar: the screen space belongs to the bike, not the title.
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    // A slim bar: the screen space belongs to the bike, not the title. Bike name left, clock in
+    // the middle (easy to find at a glance, on every tab), link chip right.
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp)) {
         Text(view.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        LinkChip(view)
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(0.32f))
+        Clock(Modifier.align(Alignment.Center))
+        Box(Modifier.align(Alignment.CenterEnd)) { LinkChip(view) }
+    }
+}
+
+/** The time of day in the phone's 12/24 h format, ticking on the minute. */
+@Composable
+private fun Clock(modifier: Modifier) {
+    val ctx = LocalContext.current
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000 - now % 60_000 + 50)   // wake just after the next full minute
+        }
+    }
+    Text(android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(now)),
+        fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MotoColors.Text, modifier = modifier)
+}
+
+/**
+ * One or two words for the chip; the full sentence from the link is shown in Settings and on the
+ * Bike tab while there is no data. Keyed on the BleBike messages.
+ */
+private fun linkWord(link: String): String {
+    val l = link.lowercase(Locale.ROOT)
+    return when {
+        "permission" in l -> "NO PERMISSION"
+        "bluetooth is off" in l -> "BLUETOOTH OFF"
+        "searching" in l || "scan" in l -> "SEARCHING"
+        "pairing" in l -> "PAIRING"
+        "waiting" in l -> "WAITING"
+        "lost" in l || "reconnect" in l -> "RECONNECTING"
+        "connect" in l || "setting up" in l || "starting" in l -> "CONNECTING"
+        "not a moto-11" in l || "unknown format" in l -> "WRONG DEVICE"
+        else -> "OFFLINE"
     }
 }
 
@@ -276,7 +327,7 @@ private fun LinkChip(view: BikeView) {
     val (label, color, filled) = when {
         view.source == Source.DEMO -> Triple("DEMO", MotoColors.Demo, false)
         view.live -> Triple("CONNECTED", MotoColors.On, true)
-        else -> Triple(view.link.uppercase(Locale.ROOT), MotoColors.TextDim, false)
+        else -> Triple(linkWord(view.link), MotoColors.TextDim, false)
     }
     val shape = RoundedCornerShape(50)
     Box(
@@ -298,7 +349,8 @@ private fun BikeTab(view: BikeView, actions: BikeActions) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPane = maxWidth >= 560.dp && maxWidth > maxHeight   // landscape: phone or tablet
         // Tiles are only what the rider can switch; information lives in the status card.
-        val columns = 2
+        // One shown output = one wide card; otherwise two columns (3 outputs leave one gap).
+        val columns = if (s != null && UiPrefs.arrange(s.outputs).size <= 1) 1 else 2
         val noData: @Composable () -> Unit = {
             Text("No data from the bike yet: ${view.link}.", color = MotoColors.TextDim,
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(8.dp))
@@ -306,10 +358,13 @@ private fun BikeTab(view: BikeView, actions: BikeActions) {
         if (twoPane) {
             // Landscape: everything on one screen, no scrolling. The status card and the tiles
             // stretch to the height there is; the voltage and tiles shrink to fit.
+            // On a tablet the info card is even narrower (the voltage shrinks with it); on a phone
+            // in landscape it keeps the approved width.
+            val infoWeight = if (maxWidth >= 900.dp) 0.42f else 0.62f
             Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The info card is narrow; the four switchable cards get the room.
-                Column(Modifier.weight(0.62f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(infoWeight).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (s?.crashPending == true) CrashBanner(actions)
                     if (s?.alert != null) AlertBanner(s.alert)
                     StatusCard(s, big = true, modifier = Modifier.weight(1f))
@@ -339,8 +394,11 @@ private fun StatusCard(s: BikeStatus?, big: Boolean, modifier: Modifier = Modifi
     // big = landscape: the card gets a fixed height (weight) and the number fills what is left.
     Card(colors = CardDefaults.cardColors(containerColor = MotoColors.Surface), shape = RoundedCornerShape(20.dp),
         modifier = modifier.fillMaxWidth()) {
+      BoxWithConstraints {
+        // The lines and label grow with the card on a tablet (a phone landscape card is ~280 dp tall).
+        val k = if (big) minOf(maxHeight.value / 300f, maxWidth.value / 200f).coerceIn(1f, 1.7f) else 1f
         Column(Modifier.padding(horizontal = if (big) 16.dp else 20.dp, vertical = if (big) 12.dp else 20.dp)) {
-            Text("Battery", color = MotoColors.TextDim, style = MaterialTheme.typography.titleSmall)
+            Text("Battery", color = MotoColors.TextDim, fontSize = (14 * k).sp, fontWeight = FontWeight.Medium)
             // The number scales with the card (width, and in landscape the height left) and never
             // wraps ("13.85" + " V" is about 4 digits wide).
             BoxWithConstraints(Modifier.fillMaxWidth().then(if (big) Modifier.weight(1f) else Modifier),
@@ -362,23 +420,24 @@ private fun StatusCard(s: BikeStatus?, big: Boolean, modifier: Modifier = Modifi
                 Spacer(Modifier.height(if (big) 4.dp else 8.dp))
                 HorizontalDivider(color = MotoColors.SurfaceHigh)
                 Spacer(Modifier.height(if (big) 8.dp else 12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(if (big) 6.dp else 10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(((if (big) 6 else 10) * k).dp)) {
                     // Short lines: the icon says what it is about, the word says the state.
                     StatusLine(painterResource(R.drawable.ic_tile_engine), engineWord(s), MotoColors.Text,
-                        describe = "Engine")
+                        describe = "Engine", scale = k)
                     val (charge, low) = when {
                         s.chargeMarginal -> "Charging LOW" to true
                         s.state == BikeState.RUNNING -> "Charging" to false
                         else -> "Not charging" to false
                     }
                     StatusLine(painterResource(R.drawable.ic_out_charger), charge,
-                        if (low) MotoColors.Alert else MotoColors.Text, describe = "Charging")
+                        if (low) MotoColors.Alert else MotoColors.Text, describe = "Charging", scale = k)
                     // An alert has its own banner above this card; here only the all-clear line.
                     if (s.alert == null) StatusLine(rememberVector(Icons.Filled.Notifications), "No alerts",
-                        MotoColors.TextDim, describe = "Alerts")
+                        MotoColors.TextDim, describe = "Alerts", scale = k)
                 }
             }
         }
+      }
     }
 }
 
@@ -386,13 +445,14 @@ private fun StatusCard(s: BikeStatus?, big: Boolean, modifier: Modifier = Modifi
 private fun rememberVector(v: ImageVector): Painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(v)
 
 @Composable
-private fun StatusLine(icon: Painter, text: String, color: Color, describe: String? = null) {
+private fun StatusLine(icon: Painter, text: String, color: Color, describe: String? = null, scale: Float = 1f) {
     // describe = what the icon stands for, read out by screen readers ("Charging: OK").
     Row(Modifier.semantics(mergeDescendants = true) { if (describe != null) contentDescription = "$describe: $text" },
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(text, color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size((22 * scale).dp))
+        Spacer(Modifier.width((12 * scale).dp))
+        Text(text, color = color, fontSize = (16 * scale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -462,11 +522,18 @@ private data class TileSpec(
 )
 
 /** One tile per output OUT1-OUT4, under the name the rider gave it (Settings > Outputs). */
-private fun tilesFor(s: BikeStatus, a: BikeActions): List<TileSpec> = s.outputs.map { o ->
+private fun tilesFor(s: BikeStatus, a: BikeActions): List<TileSpec> = UiPrefs.arrange(s.outputs).map { o ->
     TileSpec(
         title = o.name,
         value = when { o.on -> "ON"; o.wanted -> "WAITING"; else -> "OFF" },
-        hint = when { o.on -> "Tap to turn off"; o.wanted -> "Held by the bike · tap to cancel"; else -> "Tap to turn on" },
+        // The detail line: how long it has been on, why it is held, or what a tap does.
+        hint = when {
+            o.on -> Bike.minutesOn(o.number)?.let { m ->
+                if (m < 1) "on just now" else if (m < 60) "on for $m min" else "on for ${m / 60} h ${m % 60} min"
+            } ?: "tap to turn off"
+            o.wanted -> o.heldReason ?: "held by the bike"
+            else -> "tap to turn on"
+        },
         icon = { painterResource(o.icon.drawable) },
         style = when { o.on -> TileStyle.FILLED; o.wanted -> TileStyle.DASHED; else -> TileStyle.OUTLINED },
         onClick = { a.output(o.number, !o.wanted) },
@@ -498,7 +565,7 @@ private fun Tile(t: TileSpec, modifier: Modifier, compact: Boolean = false) {
         TileStyle.FILLED -> MotoColors.On to Color.Black
         TileStyle.OUTLINED, TileStyle.DASHED -> MotoColors.Surface to MotoColors.Text
     }
-    Column(
+    BoxWithConstraints(
         modifier
             .clip(shape)
             .background(bg)
@@ -519,27 +586,65 @@ private fun Tile(t: TileSpec, modifier: Modifier, compact: Boolean = false) {
                 },
             )
             .then(if (t.onClick != null) Modifier.clickable(onClick = t.onClick) else Modifier)
-            .semantics { contentDescription = "${t.title}: ${t.value}" }
-            .padding(if (compact) 12.dp else 16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .semantics { contentDescription = "${t.title}: ${t.value}" },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(t.icon(), contentDescription = null, tint = if (t.style == TileStyle.DASHED) MotoColors.Waiting else fg,
-                modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(t.title, color = fg, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-        }
-        Column {
-            Text(t.value, color = if (t.style == TileStyle.DASHED) MotoColors.Waiting else fg, fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (t.hint != null) {
-                Text(t.hint, color = if (bg == MotoColors.Surface) MotoColors.TextDim else fg.copy(alpha = 0.8f),
-                    style = MaterialTheme.typography.bodySmall, maxLines = if (compact) 1 else 2,
+        // Everything grows with the card: a phone card (~140 dp tall) is the 1x design; a tablet
+        // card is much bigger, and phone-size text left its middle empty.
+        val s = minOf(maxHeight.value / 140f, maxWidth.value / 220f).coerceIn(1f, 2.2f)
+        val valueColor = if (t.style == TileStyle.DASHED) MotoColors.Waiting else fg
+        Column(
+            Modifier.fillMaxSize().padding(((if (compact) 12 else 16) * s).dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(t.icon(), contentDescription = null, tint = valueColor, modifier = Modifier.size((28 * s).dp))
+                Spacer(Modifier.width((10 * s).dp))
+                Text(t.title, color = fg, fontSize = (16 * s).sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
+            }
+            // Bottom: a switch drawing (knob right = on, left = off; dashed = waiting) + state + detail.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SwitchGraphic(t.style, valueColor, s)
+                Spacer(Modifier.width((14 * s).dp))
+            Column {
+                Text(t.value, color = valueColor, fontSize = (24 * s).sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (t.hint != null) {
+                    Text(t.hint, color = if (bg == MotoColors.Surface) MotoColors.TextDim else fg.copy(alpha = 0.8f),
+                        fontSize = (12 * s).sp, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
             }
         }
     }
+}
+
+/**
+ * A drawn toggle switch: knob on the right = ON, on the left = OFF or WAITING; the track is dashed
+ * while WAITING. Position + outline style carry the state, colour only helps.
+ */
+@Composable
+private fun SwitchGraphic(style: TileStyle, color: Color, s: Float) {
+    val w = (52 * s).dp
+    val h = (28 * s).dp
+    val on = style == TileStyle.FILLED
+    Box(
+        Modifier.size(w, h).drawBehind {
+            val stroke = 2.5.dp.toPx()
+            val r = size.height / 2
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius(r),
+                style = Stroke(width = stroke,
+                    pathEffect = if (style == TileStyle.DASHED) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null),
+            )
+            val knobR = r - stroke * 2.2f
+            val cx = if (on) size.width - r else r
+            drawCircle(color = color, radius = knobR, center = Offset(cx, r))
+        },
+    )
 }
 
 // ---------------------------------------------------------------- settings
@@ -602,6 +707,48 @@ private fun SettingsTab(view: BikeView, sim: SimState, actions: BikeActions, wid
                         OutlinedButton(onClick = { onEdit(o.number) }, enabled = demo || view.live) {
                             Text("Rename")
                         }
+                    }
+                }
+            }
+        }
+        Section("This device") {
+            Text("How this phone or tablet shows the bike. Not stored on the bike: each device can differ.",
+                color = MotoColors.TextDim)
+            Spacer(Modifier.height(12.dp))
+            Text("Text size", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UiPrefs.TextSize.entries.forEach { ts ->
+                    Choice(ts.label, selected = UiPrefs.textSize == ts, modifier = Modifier.weight(1f)) { UiPrefs.setText(ts) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Outputs on the Bike screen: show or hide, and the order", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            val byNumber = (view.status?.outputs ?: emptyList()).associateBy { it.number }
+            UiPrefs.order.forEachIndexed { idx, n ->
+                val o = byNumber[n]
+                val shown = n !in UiPrefs.hidden
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("OUT$n", color = MotoColors.TextDim, modifier = Modifier.width(56.dp),
+                        style = MaterialTheme.typography.labelLarge)
+                    o?.let {
+                        Icon(painterResource(it.icon.drawable), contentDescription = null, tint = MotoColors.Text,
+                            modifier = Modifier.padding(end = 10.dp).size(22.dp))
+                    }
+                    Text(o?.name ?: defaultOutputName(n), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        color = if (shown) MotoColors.Text else MotoColors.TextDim)
+                    // Up / down: move in this device's order.
+                    IconButton(onClick = { UiPrefs.move(n, -1) }, enabled = idx > 0) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move OUT$n up")
+                    }
+                    IconButton(onClick = { UiPrefs.move(n, +1) }, enabled = idx < UiPrefs.order.size - 1) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move OUT$n down")
+                    }
+                    // Shown = filled button with a check; hidden = outlined "Hidden".
+                    Choice(if (shown) "Shown" else "Hidden", selected = shown, modifier = Modifier.width(132.dp)) {
+                        UiPrefs.setHidden(n, shown)
                     }
                 }
             }
