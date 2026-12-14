@@ -5,7 +5,7 @@ Profiles:
   supervisor  the engine-run state machine (ADR-0012): SLEEP, ARMED, RUNNING +
               MARGINAL, recovered, POWERED, RUNNING, OFF_DELAY, SLEEP.
   loads       the load policy (ADR-0019) on the FOG / GRIP LEDs: engine-only grips,
-              the grips -> fog shed ladder and its restore. shedStep is set to 10 s
+              shedding all at once and the restore, and the 30 s after key-off (ADR-0026). shedStep is set to 10 s
               for the walk and put back afterwards.
 
 Bench wiring this expects:
@@ -66,37 +66,41 @@ PROFILES = {
         ],
     },
     "loads": {
-        "title": "LOAD POLICY WALK (engine-only grips, shed ladder) on the LEDs",
+        # ADR-0026 defaults: OUT1 (fog) = light, OUT2 (grip) = heater. Requests made while the
+        # bike sleeps are held (key off), so the script asks only once the key is on.
+        "title": "LOAD POLICY WALK (engine-only grips, shed all at once, key-off) on the LEDs",
         "setup": ["set shedStep 10000"],
         "teardown": ["loads want grip off", "loads want fog off"],
         "restore_keys": ["shedStep"],
         "steps": [
-            step("IGN switch OFF, XY at 12.40 V. The script now asks for GRIP + FOG\n"
-                 "         (like pressing the buttons). expect: FOG LED ON, GRIP LED OFF\n"
-                 "         (grips are engine-only: they wait for the engine)",
+            step("IGN switch ON, XY at 12.40 V (key on, engine not running). The script now\n"
+                 "         asks for GRIP + FOG (like pressing the buttons).\n"
+                 "         expect: FOG LED ON, GRIP LED OFF (grips are engine-only: they wait)",
                  5, before=["loads want grip on", "loads want fog on"],
-                 state="SLEEP", grip=False, fog=True),
-            step("IGN switch ON  (key on, engine not running)\n"
-                 "         expect: still FOG ON, GRIP OFF",
-                 5, state="ARMED", grip=False, fog=True),
+                 state="ARMED", grip=False, fog=True),
             step("XY -> 13.80 V  (engine running, charging healthy)\n"
                  "         expect: MASTER ON, and the GRIP LED comes ON by itself",
                  10, state="RUNNING", master=True, grip=True, fog=True),
-            step("XY -> 13.30 V, press Enter, then HANDS OFF for ~20 s  (charging marginal)\n"
-                 "         expect: GRIP LED OFF after ~5 s, then FOG LED OFF ~10 s later",
-                 30, state="RUNNING", charge="MARGINAL", grip=False, fog=False,
-                 logs=["shedding grip", "shedding fog"]),
-            step("XY -> 13.80 V, press Enter, then HANDS OFF for ~30 s  (charging recovered)\n"
-                 "         expect: FOG LED back first (~15 s), then GRIP LED (~10 s later)",
-                 45, state="RUNNING", charge="ok", grip=True, fog=True,
-                 logs=["restoring fog", "restoring grip"]),
+            step("XY -> 13.30 V, press Enter, then HANDS OFF for ~10 s  (charging marginal)\n"
+                 "         expect: GRIP and FOG LEDs OFF together after ~5 s",
+                 15, state="RUNNING", charge="MARGINAL", grip=False, fog=False,
+                 logs=["shed outputs off"]),
+            step("XY -> 13.80 V, press Enter, then HANDS OFF for ~20 s  (charging recovered)\n"
+                 "         expect: GRIP and FOG back together (~5 s to recover + 10 s shedStep)",
+                 25, state="RUNNING", charge="ok", grip=True, fog=True,
+                 logs=["shed outputs back"]),
             step("XY -> 12.40 V  (engine stalled, key on)\n"
                  "         expect: GRIP LED OFF (engine-only), FOG and MASTER stay ON",
                  10, state="POWERED", master=True, grip=False, fog=True),
             step("XY -> 13.80 V  (engine restarted)\n"
                  "         expect: GRIP LED back ON",
                  10, state="RUNNING", master=True, grip=True, fog=True),
-            step("IGN switch OFF, XY back to 12.40 V. The script switches GRIP + FOG off.", 0),
+            step("IGN switch OFF, XY -> 12.60 V (key off)\n"
+                 "         expect: GRIP OFF at once (heater), FOG stays ON for 30 s",
+                 5, state="OFF_DELAY", master=True, grip=False, fog=True),
+            step("Just wait - hands off. After 30 s FOG and MASTER go OFF (box hold 30 s).",
+                 40, state="SLEEP", master=False, fog=False),
+            step("XY back to 12.40 V. The script clears the GRIP + FOG requests.", 0),
         ],
     },
 }

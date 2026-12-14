@@ -155,17 +155,30 @@ philosophy is **"fairings off once"** — provision generously now, upgrade in p
   - The IMU runs at ±8 g, with wake-on-motion at 60 mg latched on INT/GPIO 33. The driver
     drops corrupt `FF 00` bursts, about 1 % of reads on the breadboard.
   - Console: `motion`, `imu cal`, `crash cancel`. Tool: `tools/run-security-walk.ps1`.
-- Load manager (`src/loads.{h,cpp}`, ADR-0019): buttons and `loads want` record what the
-  rider *wants*; relays = wanted AND allowed. Grips are engine-only (held off unless RUNNING,
-  remembered). Marginal charging sheds grips → fog, one step per `shedStep` (30 s), and restores
-  fog → grips after recovery. START held (+ `crankHold` 1.5 s; 0 = off) holds both off. Edge-driven:
-  console `on/off` is a bench bypass. Console: `loads`, `loads want <ch> <on|off>`,
+- Load manager (`src/loads.{h,cpp}`, ADR-0019 + ADR-0026): buttons, the app and `loads want`
+  record what the rider *wants*; relays = wanted AND allowed. Every OUT1–OUT4 is managed with
+  its own behaviour (`OutCfg`, NVS via `out_names`): runs with engine/key, shed, off while
+  starting, at key-on off/last/on, after key-off 30 s/hold. Presets heater/light/charger/plain;
+  defaults OUT1 light, OUT2 heater (grips forget at key-off), OUT3/OUT4 plain. Marginal charging
+  sheds all shed outputs at once; they return together `shedStep` (30 s) after recovery. START
+  held (+ `crankHold` 1.5 s; 0 = off) holds crank outputs off. Key-on sessions: leaving SLEEP
+  starts one (wants from "at key-on", then latching switches re-applied); entering SLEEP ends it
+  ("last" wants saved to NVS once). Edge-driven: console `on/off` is a bench bypass. Console:
+  `loads`, `loads want <ch> <on|off>`, `out preset <1-4> <preset|default>`,
+  `out cfg <1-4> runs engine|key shed on|off crank on|off keyon off|last|on after 30s|hold`,
   `sim start on|off`. Inputs are a plain `LoadInputs` struct filled in `main.cpp` (host-testable).
+- Supervisor additions (ADR-0026): OFF_DELAY lasts the **box hold** `boxHold` (30 s … 10 min,
+  default 30 s; owner sets 10 min for the battery-less Venbas on a purple direct line); outputs
+  without `hold` still go off after `offDelay` (30 s). **Battery guard**: engine off (POWERED /
+  OFF_DELAY) and Vbus < `lowBatt` (12.0 V, 0 = off) for `lowBattTime` (10 s) → MASTER off
+  (→ ARMED / → SLEEP), STATUS flag bit 7 until the engine runs.
 - BLE app link (`src/ble_link.{h,cpp}`, wire format `src/ble_proto.{h,cpp}`, ADR-0025): NimBLE
   2.x GATT server, one service `6d6f7431-0001-…`, STATUS (16 bytes, read + notify, on change
   ≤ 2/s + 5 s keep-alive) and COMMAND (`01 <1-4> <0|1>` = want OUTn via the load manager, never
   master; `02` = crash cancel; `03 <name>` = rename the bike, ≤ 18 bytes; `04 <1-4> [name]` =
-  name an output, none = reset; `05 <1-4> <0-5>` = output icon) and OUTPUT NAMES (`…0008`,
+  name an output, none = reset; `05 <1-4> <0-5>` = output icon; `06 <1-4> runs shed crank keyon
+  after` = output behaviour, ADR-0026), OUTPUT CONFIG (`…0009`, read + notify, 4 × 5 bytes) and
+  OUTPUT NAMES (`…0008`,
   read + notify, the 4 names + 4 icon digits joined by newlines). Outputs are generic OUT1–OUT4,
   default "Relay 1"–"Relay 4", named by the rider (≤ 34 bytes, app caps at 17 characters, so
   Cyrillic fits; the app asks for MTU 185), each with one of 6 icons (switch, fog, grips, seat,

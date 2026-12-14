@@ -32,6 +32,11 @@
   | 0006 | EventAck | | reserved |
   | 0007 | Config | | reserved (ADR-0013 tunables, ADR-0021 outputs) |
   | 0008 | **OUTPUT NAMES** | read + notify | yes (2026-12-13) |
+  | 0009 | **OUTPUT CONFIG** | read + notify | yes (2026-12-14, ADR-0026): OUT1–OUT4 × 5 bytes (runs-with-engine, shed, crank, at key-on 0/1/2, hold) |
+
+  Also from ADR-0026: command `06 <1-4> <runs> <shed> <crank> <keyon> <after>` sets an output's
+  behaviour (the ESP validates it), and STATUS flag **bit 7** = the battery guard cut the box
+  (until the engine runs again).
 
 - **STATUS is 16 bytes, binary, little-endian, versioned** (`src/ble_proto.h` is the
   reference). It fits the default 20-byte payload, so no MTU negotiation is needed:

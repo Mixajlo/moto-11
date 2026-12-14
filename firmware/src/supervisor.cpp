@@ -17,7 +17,7 @@ uint32_t Supervisor::timeLeftMs(const char** what) const {
   const char* w;
   switch (state_) {
     case SUP_OFF_DELAY:
-      elapsed = millis() - offTimer_;     total = offDelayMs;
+      elapsed = millis() - offTimer_;     total = holdMs();
       w = "key off -> cut MASTER + SLEEP";
       break;
     case SUP_POWERED:
@@ -61,8 +61,24 @@ void Supervisor::enter(SupState s) {
   aboveSince_ = 0;
   belowSince_ = 0;
   chgSince_   = 0;
+  lowSince_   = 0;
   if (s != SUP_RUNNING) marginal_ = false;     // charge-health only meaningful while running
+  if (s == SUP_RUNNING) lowBattCut_ = false;   // charging again: the guard's alert is over
   if (s == SUP_POWERED) poweredSince_ = millis();
+}
+
+// Battery guard (ADR-0026): with the engine off nothing charges, so outputs and loads on the
+// box's direct feeds drain the start battery. Below lowBatt for lowBattTimeMs -> MASTER off.
+bool Supervisor::lowBattGuard(float vbus, SupState cutTo) {
+  if (lowBatt <= 0.0f || vbus >= lowBatt) { lowSince_ = 0; return false; }
+  if (lowSince_ == 0) { lowSince_ = millis() ? millis() : 1; return false; }
+  if (millis() - lowSince_ < lowBattTimeMs) return false;
+  Relays.set(RELAY_MASTER, false);
+  LOGW("supervisor: battery low (vbus=%.2f < %.2f for %lus) — MASTER off to protect it",
+       vbus, lowBatt, static_cast<unsigned long>(lowBattTimeMs / 1000));
+  lowBattCut_ = true;
+  enter(cutTo);
+  return true;
 }
 
 // While RUNNING: warn when the bus is charging but marginal. Hysteresis +
@@ -133,8 +149,8 @@ void Supervisor::update() {
     case SUP_RUNNING:                        // key on, engine running, MASTER on
       if (!ign) {
         offTimer_ = millis();
-        LOGI("supervisor: key off — holding %lus before cut",
-             static_cast<unsigned long>(offDelayMs / 1000));
+        LOGI("supervisor: key off — box held %lus (outputs without hold off after %lus)",
+             static_cast<unsigned long>(holdMs() / 1000), static_cast<unsigned long>(offDelayMs / 1000));
         enter(SUP_OFF_DELAY);
         break;
       }
@@ -159,8 +175,8 @@ void Supervisor::update() {
     case SUP_POWERED:                        // key on, engine OFF, MASTER still on
       if (!ign) {
         offTimer_ = millis();
-        LOGI("supervisor: key off — holding %lus before cut",
-             static_cast<unsigned long>(offDelayMs / 1000));
+        LOGI("supervisor: key off — box held %lus (outputs without hold off after %lus)",
+             static_cast<unsigned long>(holdMs() / 1000), static_cast<unsigned long>(offDelayMs / 1000));
         enter(SUP_OFF_DELAY);
         break;
       }
@@ -176,6 +192,7 @@ void Supervisor::update() {
       } else {
         aboveSince_ = 0;
       }
+      if (lowBattGuard(vbus, SUP_ARMED)) break;   // battery low: cut now, re-powers on engine start
       // Battery-save backstop: engine left off with the key on for too long.
       if (backstopMs && millis() - poweredSince_ >= backstopMs) {
         Relays.set(RELAY_MASTER, false);
@@ -196,9 +213,10 @@ void Supervisor::update() {
         else                { LOGI("supervisor: key back on — POWERED"); enter(SUP_POWERED); }
         break;
       }
-      if (millis() - offTimer_ >= offDelayMs) {
+      if (lowBattGuard(vbus, SUP_SLEEP)) break;   // battery low: end the box hold early
+      if (millis() - offTimer_ >= holdMs()) {
         Relays.set(RELAY_MASTER, false);
-        LOGI("supervisor: off-delay expired — MASTER off");
+        LOGI("supervisor: box hold expired — MASTER off");
         enter(SUP_SLEEP);
       }
       break;

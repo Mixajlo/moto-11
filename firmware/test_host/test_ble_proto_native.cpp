@@ -166,12 +166,40 @@ static void testOutputNames() {
         "icon 6, master, or a missing icon is rejected");
 }
 
+static void testOutCfg() {
+  Command c;
+  const uint8_t heater[] = { 0x06, 2, 1, 1, 1, 0, 0 };   // OUT2: engine, shed, crank, keyon off, 30 s
+  CHECK(decodeCommand(heater, sizeof(heater), c) && c.op == OP_SET_OUT_CFG && c.output == 2 &&
+        c.cfg.engineOnly == 1 && c.cfg.shed == 1 && c.cfg.crank == 1 && c.cfg.keyOn == 0 && c.cfg.hold == 0,
+        "06 2 1 1 1 0 0 = OUT2 heater");
+  const uint8_t charger[] = { 0x06, 4, 0, 0, 0, 1, 1 };  // OUT4: key, keyon last, hold
+  CHECK(decodeCommand(charger, sizeof(charger), c) && c.cfg.keyOn == 1 && c.cfg.hold == 1, "06 4 ... = OUT4 charger");
+  const uint8_t badKeyon[] = { 0x06, 1, 0, 0, 0, 3, 0 };
+  const uint8_t badFlag[]  = { 0x06, 1, 2, 0, 0, 0, 0 };
+  const uint8_t master[]   = { 0x06, 0, 0, 0, 0, 0, 0 };
+  const uint8_t shortCmd[] = { 0x06, 1, 0, 0, 0, 0 };
+  CHECK(!decodeCommand(badKeyon, 7, c) && !decodeCommand(badFlag, 7, c) && !decodeCommand(master, 7, c) &&
+        !decodeCommand(shortCmd, 6, c), "06: keyon 3, flag 2, master, short -> rejected");
+
+  OutCfgWire w[OUTPUT_COUNT];
+  w[0].shed = 1; w[0].crank = 1; w[0].keyOn = 1;                    // light
+  w[1].engineOnly = 1; w[1].shed = 1; w[1].crank = 1;               // heater
+  w[3].keyOn = 1; w[3].hold = 1;                                     // charger
+  w[2].keyOn = 9;                                                    // out of range -> 0
+  uint8_t buf[OUT_CFG_LEN];
+  CHECK(encodeOutCfg(w, buf) == 20 && OUT_CFG_LEN == 20, "OUTPUT CONFIG is 4 x 5 = 20 bytes");
+  const uint8_t expect[20] = { 0,1,1,1,0,  1,1,1,0,0,  0,0,0,0,0,  0,0,0,1,1 };
+  CHECK(std::memcmp(buf, expect, 20) == 0, "OUTPUT CONFIG bytes in OutCfgWire order");
+  CHECK(F_LOW_BATT == 0x80, "STATUS flag bit 7 = battery guard cut");
+}
+
 int main() {
   testStatusLayout();
   testHelpers();
   testCommands();
   testRename();
   testOutputNames();
+  testOutCfg();
   std::printf("ble proto: %d checks, %d failed\n", g_count, g_fail);
   return g_fail ? 1 : 0;
 }

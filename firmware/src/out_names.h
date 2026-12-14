@@ -13,6 +13,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "loads.h"
 
 class OutputNames {
 public:
@@ -35,6 +36,14 @@ public:
   // Bumped on every change, so the BLE link knows when to re-publish.
   uint32_t version() const { return version_; }
 
+  // Behaviour (ADR-0026): kept here in NVS ("c1"-"c4", plus "lw" = last wanted outputs) and
+  // applied to the load manager (Loads.cfg). begin() loads them; call it after Loads.begin().
+  OutCfg cfg(uint8_t out) const;                               // out = 1-4
+  bool setCfg(uint8_t out, const OutCfg& c, const char** err = nullptr);
+  void resetCfg(uint8_t out);                                  // back to the firmware default
+  uint32_t cfgVersion() const { return cfgVersion_; }          // bumped on every cfg change
+  void saveLastWanted(uint8_t mask);                           // at the end of a key-on session
+
   // Output number (1-4) whose name matches tok (case-insensitive), or 0.
   uint8_t find(const char* tok) const;
 
@@ -42,6 +51,7 @@ private:
   char     names_[COUNT][35] = { { 0 } };   // bleproto::OUT_NAME_MAX_BYTES + 1
   uint8_t  icons_[COUNT] = { 0 };
   uint32_t version_ = 1;
+  uint32_t cfgVersion_ = 1;
 };
 
 extern OutputNames OutNames;

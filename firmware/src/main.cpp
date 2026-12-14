@@ -112,11 +112,17 @@ void loop() {
   consolePoll(netUp);    // read + dispatch any typed commands (USB always; telnet once netUp)
   Btns.update();         // debounce handlebar buttons; a press toggles its mapped relay
   Engine.update();       // run the engine-run state machine (drives the MASTER relay)
-  LoadInputs li;         // load policy: engine-only grips + shed ladder (ADR-0019)
+  LoadInputs li;         // per-output load policy (ADR-0019, ADR-0026)
   li.engineRunning  = Engine.engineRunning();
   li.chargeMarginal = Engine.chargeMarginal();
   li.cranking       = Sensor.cranking();
+  li.keyOn          = Engine.ignitionOn();
+  li.asleep         = Engine.state() == SUP_SLEEP;
+  li.keyOffMs       = Engine.keyOffMs();
+  li.holdShortMs    = Engine.offDelayMs;
   Loads.update(li);
+  if (Loads.takeSessionStart()) Btns.syncLatching();                    // latching switches win at key-on
+  if (Loads.takeSessionEnd())   OutNames.saveLastWanted(Loads.lastWanted()); // for "at key-on: last"
   Ble.update();          // apply app commands, notify status (ADR-0025)
 
   // IMU security/crash logic (ADR-0020): ~100 Hz, matching the MPU's output rate.

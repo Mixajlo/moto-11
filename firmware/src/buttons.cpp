@@ -145,6 +145,13 @@ void Buttons::fire(uint8_t i) {
   LOGI("BTN%u -> %s %s", i + 1, Relays.name(r), on ? "ON" : "off");
 }
 
+// A new key-on sets each output from its "at key-on" setting; a latching switch then wins:
+// its position is what the rider has chosen.
+void Buttons::syncLatching() {
+  for (uint8_t i = 0; i < BUTTON_COUNT; i++)
+    if (action_[i].latching && action_[i].relay != RELAY_COUNT) act(i, stable_[i]);
+}
+
 void Buttons::act(uint8_t i, bool closed) {
   if (!action_[i].latching) {
     if (closed) fire(i);          // momentary: act on the press edge only

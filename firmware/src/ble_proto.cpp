@@ -98,6 +98,12 @@ bool decodeCommand(const uint8_t* b, size_t len, Command& c) {
       memcpy(c.name, b + 2, len - 2);
       c.name[len - 2] = '\0';
       return true;
+    case OP_SET_OUT_CFG:
+      if (len != 7 || b[1] < OUTPUT_FIRST || b[1] > OUTPUT_LAST) return false;
+      if (b[2] > 1 || b[3] > 1 || b[4] > 1 || b[5] > 2 || b[6] > 1) return false;
+      c.output = b[1];
+      c.cfg.engineOnly = b[2]; c.cfg.shed = b[3]; c.cfg.crank = b[4]; c.cfg.keyOn = b[5]; c.cfg.hold = b[6];
+      return true;
     case OP_SET_OUT_ICON:
       if (len != 3 || b[1] < OUTPUT_FIRST || b[1] > OUTPUT_LAST || b[2] >= ICON_COUNT) return false;
       c.output = b[1];
@@ -126,6 +132,18 @@ size_t encodeNames(const char* const names[OUTPUT_COUNT], const uint8_t icons[OU
     buf[n++] = static_cast<uint8_t>('0' + (ic < ICON_COUNT ? ic : 0));
   }
   return n;
+}
+
+size_t encodeOutCfg(const OutCfgWire cfgs[OUTPUT_COUNT], uint8_t* buf) {
+  for (uint8_t i = 0; i < OUTPUT_COUNT; i++) {
+    uint8_t* p = buf + i * OUT_CFG_BYTES;
+    p[0] = cfgs[i].engineOnly ? 1 : 0;
+    p[1] = cfgs[i].shed ? 1 : 0;
+    p[2] = cfgs[i].crank ? 1 : 0;
+    p[3] = cfgs[i].keyOn <= 2 ? cfgs[i].keyOn : 0;
+    p[4] = cfgs[i].hold ? 1 : 0;
+  }
+  return OUT_CFG_LEN;
 }
 
 }  // namespace bleproto

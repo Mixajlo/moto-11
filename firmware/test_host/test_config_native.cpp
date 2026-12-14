@@ -75,7 +75,21 @@ int main() {
   CHECK(!Cfg.set("crankHold", 20000, &e), "crankHold 20000 rejected (range)");
   Cfg.resetDefaults();
   CHECK(Loads.shedStepMs == 30000 && Loads.crankHoldMs == 1500, "reset -> load defaults");
-  CHECK(Config::KEY_COUNT == 16 && !strcmp(Config::key(15), "crashCancel"), "16 keys, crashCancel last");
+  CHECK(Config::KEY_COUNT == 19 && !strcmp(Config::key(15), "crashCancel") &&
+        !strcmp(Config::key(18), "lowBattTime"), "19 keys: ... crashCancel, boxHold, lowBatt, lowBattTime");
+
+  // box hold + battery guard (ADR-0026)
+  CHECK(Engine.boxHoldMs == 30000 && Engine.lowBatt == 12.0f && Engine.lowBattTimeMs == 10000,
+        "ADR-0026 defaults: boxHold 30 s, lowBatt 12.0 V, lowBattTime 10 s");
+  CHECK(Cfg.set("boxHold", 600000, &e) && Engine.boxHoldMs == 600000, "boxHold 10 min accepted");
+  CHECK(!Cfg.set("boxHold", 600001, &e), "boxHold over 10 min rejected");
+  CHECK(!Cfg.set("boxHold", 29999, &e), "boxHold under 30 s rejected");
+  CHECK(Cfg.set("lowBatt", 0, &e) && Engine.lowBatt == 0.0f, "lowBatt 0 = guard off");
+  CHECK(!Cfg.set("lowBatt", 12.95f, &e), "lowBatt at/above vRunOff rejected");
+  CHECK(!Cfg.set("lowBatt", 9.0f, &e), "lowBatt below 10.5 V rejected");
+  CHECK(Cfg.set("lowBatt", 11.8f, &e) && Engine.lowBatt == 11.8f, "lowBatt 11.8 V accepted");
+  Cfg.resetDefaults();
+  CHECK(Engine.boxHoldMs == 30000 && Engine.lowBatt == 12.0f, "reset -> ADR-0026 defaults");
 
   // motion keys (ADR-0020)
   CHECK(getf("tipDeg") == 60.0f && getf("crashG") == 3.0f && getf("moveDeg") == 3.0f, "motion defaults");

@@ -21,6 +21,7 @@ public:
   void begin();                       // INPUT_PULLUP every BTN pin, load the saved settings
   void update();                      // scan + debounce; act on a settled change
   void fire(uint8_t idx);             // toggle button idx's mapped relay (0-based)
+  void syncLatching();                // every latching switch re-applies its position (at key-on, ADR-0026)
 
   // Validate + persist one input's action. RELAY_COUNT = unmapped; MASTER is refused.
   bool configure(uint8_t idx, RelayId relay, bool latching, const char** err = nullptr);

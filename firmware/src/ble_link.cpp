@@ -29,6 +29,7 @@ const char* UUID_SERVICE = "6d6f7431-0001-4f0b-9a3c-2b1e5d7c8a90";
 const char* UUID_STATUS  = "6d6f7431-0002-4f0b-9a3c-2b1e5d7c8a90";
 const char* UUID_COMMAND = "6d6f7431-0003-4f0b-9a3c-2b1e5d7c8a90";
 const char* UUID_NAMES   = "6d6f7431-0008-4f0b-9a3c-2b1e5d7c8a90";   // OUT1-OUT4 names
+const char* UUID_OUTCFG  = "6d6f7431-0009-4f0b-9a3c-2b1e5d7c8a90";   // OUT1-OUT4 behaviour (ADR-0026)
 
 constexpr uint32_t BUILD_EVERY_MS  = 250;    // re-sample the status this often
 constexpr uint32_t NOTIFY_MIN_MS   = 500;    // at most 2 notifications/s on changes
@@ -38,6 +39,8 @@ NimBLEServer*         server   = nullptr;
 NimBLECharacteristic* chStatus = nullptr;
 NimBLECharacteristic* chNames  = nullptr;
 uint32_t              namesVer = 0;   // OutNames.version() last published
+NimBLECharacteristic* chOutCfg = nullptr;
+uint32_t              cfgVer   = 0;   // OutNames.cfgVersion() last published
 
 QueueHandle_t cmdQueue = nullptr;   // decoded commands, BLE task -> loop()
 
@@ -113,6 +116,7 @@ bleproto::Status snapshot(uint32_t now) {
   if (Sensor.sim())             f |= F_SIM;
   if (Motion.tipped())          f |= F_TIPPED;
   if (Motion.moved())           f |= F_MOVED;
+  if (Engine.lowBattCut())      f |= F_LOW_BATT;
   s.flags = f;
 
   for (uint8_t i = 0; i < RELAY_COUNT && i < 8; i++) {
@@ -150,6 +154,21 @@ void publishNames(bool notify) {
   chNames->setValue(buf, n);
   namesVer = OutNames.version();
   if (notify) chNames->notify();   // may be cut to the MTU: the app reads the full value again
+}
+
+// Put the current OUT1-OUT4 behaviour in the OUTPUT CONFIG characteristic (20 bytes).
+void publishOutCfg(bool notify) {
+  bleproto::OutCfgWire w[bleproto::OUTPUT_COUNT];
+  for (uint8_t i = 0; i < bleproto::OUTPUT_COUNT; i++) {
+    const OutCfg c = OutNames.cfg(bleproto::OUTPUT_FIRST + i);
+    w[i].engineOnly = c.engineOnly; w[i].shed = c.shed; w[i].crank = c.crank;
+    w[i].keyOn = c.keyOn; w[i].hold = c.hold;
+  }
+  uint8_t buf[bleproto::OUT_CFG_LEN];
+  bleproto::encodeOutCfg(w, buf);
+  chOutCfg->setValue(buf, sizeof(buf));
+  cfgVer = OutNames.cfgVersion();
+  if (notify) chOutCfg->notify();
 }
 
 }  // namespace
@@ -201,6 +220,11 @@ void BleLink::begin(const char* defaultName) {
       NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN |
       NIMBLE_PROPERTY::NOTIFY);
   publishNames(false);
+  chOutCfg = svc->createCharacteristic(
+      UUID_OUTCFG,
+      NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN |
+      NIMBLE_PROPERTY::NOTIFY);
+  publishOutCfg(false);
 
   uint8_t buf[bleproto::STATUS_LEN];
   bleproto::encodeStatus(snapshot(millis()), buf);
@@ -308,6 +332,12 @@ void BleLink::update() {
     } else if (c.op == bleproto::OP_SET_OUT_ICON) {
       LOGI("BLE: OUT%u icon %s", c.output, OutputNames::iconName(c.icon));
       OutNames.setIcon(c.output, c.icon);
+    } else if (c.op == bleproto::OP_SET_OUT_CFG) {
+      OutCfg oc;
+      oc.engineOnly = c.cfg.engineOnly; oc.shed = c.cfg.shed; oc.crank = c.cfg.crank;
+      oc.keyOn = c.cfg.keyOn; oc.hold = c.cfg.hold;
+      const char* err = nullptr;
+      if (!OutNames.setCfg(c.output, oc, &err)) { rejected++; LOGW("BLE: OUT%u behaviour refused: %s", c.output, err); }
     } else if (c.op == bleproto::OP_CRASH_CANCEL) {
       LOGI("BLE: crash cancel");
       Motion.cancelCrash(now);
@@ -318,6 +348,7 @@ void BleLink::update() {
 
   // Names changed (app or console): publish and tell the app to re-read them.
   if (OutNames.version() != namesVer) publishNames(connected() > 0);
+  if (OutNames.cfgVersion() != cfgVer) publishOutCfg(connected() > 0);
 
   if (lastBuild_ == 0 || now - lastBuild_ >= BUILD_EVERY_MS) {
     lastBuild_ = now ? now : 1;

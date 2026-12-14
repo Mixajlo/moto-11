@@ -17,6 +17,19 @@ void keyFor(uint8_t out, char* key) { snprintf(key, 4, "n%u", out); }
 bool valid(const char* s) {
   return s && bleproto::validName(reinterpret_cast<const uint8_t*>(s), strlen(s), bleproto::OUT_NAME_MAX_BYTES);
 }
+
+// One byte per output in NVS: bit0 engineOnly, bit1 shed, bit2 crank, bit3-4 keyOn, bit5 hold,
+// bit7 = 1 (marks a stored value; 0x00 is never written).
+uint8_t packCfg(const OutCfg& c) {
+  return 0x80 | (c.engineOnly ? 1 : 0) | (c.shed ? 2 : 0) | (c.crank ? 4 : 0) |
+         ((c.keyOn & 3) << 3) | (c.hold ? 0x20 : 0);
+}
+bool unpackCfg(uint8_t b, OutCfg& c) {
+  if (!(b & 0x80)) return false;
+  c.engineOnly = b & 1; c.shed = b & 2; c.crank = b & 4;
+  c.keyOn = (b >> 3) & 3; c.hold = b & 0x20;
+  return true;
+}
 }  // namespace
 
 void OutputNames::begin() {
@@ -31,8 +44,59 @@ void OutputNames::begin() {
     key[0] = 'i';
     uint8_t ic = p.isKey(key) ? p.getUChar(key, 0) : 0;
     icons_[out - 1] = ic < ICON_COUNT ? ic : 0;
+    // Behaviour: a saved, valid value replaces the firmware default already in Loads.cfg.
+    key[0] = 'c';
+    if (p.isKey(key)) {
+      OutCfg c;
+      if (unpackCfg(p.getUChar(key, 0), c) && LoadManager::valid(c)) Loads.cfg[out] = c;
+    }
   }
+  if (p.isKey("lw")) Loads.setLastWanted(p.getUChar("lw", 0));
   p.end();
+}
+
+OutCfg OutputNames::cfg(uint8_t out) const {
+  return (out >= 1 && out <= COUNT) ? Loads.cfg[out] : OutCfg{};
+}
+
+bool OutputNames::setCfg(uint8_t out, const OutCfg& c, const char** err) {
+  if (out < 1 || out > COUNT) { if (err) *err = "output 1-4"; return false; }
+  if (!LoadManager::valid(c, err)) return false;
+  Loads.cfg[out] = c;
+  char key[4];
+  keyFor(out, key);
+  key[0] = 'c';
+  Preferences p;
+  p.begin(NVS_NS, false);
+  p.putUChar(key, packCfg(c));
+  p.end();
+  cfgVersion_++;
+  LOGI("OUT%u behaviour: runs %s, shed %s, crank %s, keyon %u, after key-off %s", out,
+       c.engineOnly ? "engine" : "key", c.shed ? "yes" : "no", c.crank ? "yes" : "no",
+       c.keyOn, c.hold ? "hold" : "30 s");
+  return true;
+}
+
+void OutputNames::resetCfg(uint8_t out) {
+  if (out < 1 || out > COUNT) return;
+  char key[4];
+  keyFor(out, key);
+  key[0] = 'c';
+  Preferences p;
+  p.begin(NVS_NS, false);
+  p.remove(key);
+  p.end();
+  Loads.cfg[out] = LoadManager::defaultCfg(static_cast<RelayId>(out));
+  cfgVersion_++;
+  LOGI("OUT%u behaviour reset to default", out);
+}
+
+void OutputNames::saveLastWanted(uint8_t mask) {
+  Preferences p;
+  p.begin(NVS_NS, false);
+  p.putUChar("lw", mask);   // once per key-on session at most, so no flash wear concern
+  p.end();
+  LOGI("loads: last wanted outputs saved (0x%02X)", mask);
 }
 
 const char* OutputNames::get(uint8_t out) const {

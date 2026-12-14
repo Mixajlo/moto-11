@@ -17,7 +17,7 @@ public:
   bool getValue(const char* key, float& out) const;
   void resetDefaults();                          // restore firmware defaults + persist
 
-  static constexpr int KEY_COUNT = 16;
+  static constexpr int KEY_COUNT = 19;
   static const char* key(int i);                 // canonical key name, i in [0, KEY_COUNT)
 
 private:
@@ -31,6 +31,8 @@ private:
     uint32_t shedStep, crankHold;   // LoadManager (ADR-0019)
     float    moveDeg, tipDeg, crashG; // MotionMonitor (ADR-0020)
     uint32_t crashCancel;
+    uint32_t boxHold, lowBattTime;    // Supervisor (ADR-0026)
+    float    lowBatt;
   } def_;
 };
 

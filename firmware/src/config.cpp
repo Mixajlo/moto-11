@@ -21,7 +21,8 @@ const char* const KEYS[Config::KEY_COUNT] = {
   "vRunOn", "vRunOff", "chargeWarn", "chargeClear",
   "runDebounce", "stallDebounce", "offDelay", "backstop", "chargeDebounce", "ignDebounce",
   "shedStep", "crankHold",
-  "moveDeg", "tipDeg", "crashG", "crashCancel"
+  "moveDeg", "tipDeg", "crashG", "crashCancel",
+  "boxHold", "lowBatt", "lowBattTime"
 };
 
 bool ladderOk(float off, float on, float warn, float clear) {
@@ -36,7 +37,8 @@ void Config::captureDefaults() {
            Engine.runDebounceMs, Engine.stallDebounceMs, Engine.offDelayMs,
            Engine.backstopMs, Engine.chargeDebounceMs, Engine.ignDebounceMs,
            Loads.shedStepMs, Loads.crankHoldMs,
-           Motion.moveDeg, Motion.tipDeg, Motion.crashG, Motion.cancelWindowMs };
+           Motion.moveDeg, Motion.tipDeg, Motion.crashG, Motion.cancelWindowMs,
+           Engine.boxHoldMs, Engine.lowBattTimeMs, Engine.lowBatt };
 }
 
 void Config::applyDefaults() {
@@ -49,6 +51,7 @@ void Config::applyDefaults() {
   Loads.shedStepMs = def_.shedStep; Loads.crankHoldMs = def_.crankHold;
   Motion.moveDeg = def_.moveDeg; Motion.tipDeg = def_.tipDeg;
   Motion.crashG = def_.crashG; Motion.cancelWindowMs = def_.crashCancel;
+  Engine.boxHoldMs = def_.boxHold; Engine.lowBattTimeMs = def_.lowBattTime; Engine.lowBatt = def_.lowBatt;
 }
 
 void Config::persistAll() {
@@ -68,6 +71,9 @@ void Config::persistAll() {
   prefs.putFloat("tipDeg", Motion.tipDeg);
   prefs.putFloat("crashG", Motion.crashG);
   prefs.putUInt("crashCancel", Motion.cancelWindowMs);
+  prefs.putUInt("boxHold", Engine.boxHoldMs);
+  prefs.putFloat("lowBatt", Engine.lowBatt);
+  prefs.putUInt("lowBattTime", Engine.lowBattTimeMs);
 }
 
 void Config::begin() {
@@ -98,6 +104,9 @@ void Config::begin() {
   Motion.tipDeg          = prefs.getFloat("tipDeg", Motion.tipDeg);
   Motion.crashG          = prefs.getFloat("crashG", Motion.crashG);
   Motion.cancelWindowMs  = prefs.getUInt("crashCancel", Motion.cancelWindowMs);
+  Engine.boxHoldMs       = prefs.getUInt("boxHold", Engine.boxHoldMs);       // ADR-0026: a missing
+  Engine.lowBatt         = prefs.getFloat("lowBatt", Engine.lowBatt);        // key loads its default,
+  Engine.lowBattTimeMs   = prefs.getUInt("lowBattTime", Engine.lowBattTimeMs); // no version bump
 
   if (!ladderOk(Engine.vRunOff, Engine.vRunOn, Engine.chargeWarn, Engine.chargeClear)) {
     LOGW("config: stored thresholds inconsistent — restoring defaults");
@@ -128,6 +137,13 @@ bool Config::set(const char* k, float v, const char** err) {
     Loads.shedStepMs = (uint32_t)v;       prefs.putUInt("shedStep", Loads.shedStepMs); return true; }
   if (!strcasecmp(k, "crankHold"))     { if (v < 0 || v > 10000)    return fail("0..10000 ms (0=no crank shed)");
     Loads.crankHoldMs = (uint32_t)v;      prefs.putUInt("crankHold", Loads.crankHoldMs); return true; }
+  if (!strcasecmp(k, "boxHold"))       { if (v < 30000 || v > 600000) return fail("30000..600000 ms (30 s..10 min)");
+    Engine.boxHoldMs = (uint32_t)v;       prefs.putUInt("boxHold", Engine.boxHoldMs); return true; }
+  if (!strcasecmp(k, "lowBattTime"))   { if (v < 1000 || v > 120000) return fail("1000..120000 ms");
+    Engine.lowBattTimeMs = (uint32_t)v;   prefs.putUInt("lowBattTime", Engine.lowBattTimeMs); return true; }
+  if (!strcasecmp(k, "lowBatt"))       { if (v != 0.0f && (v < 10.5f || v >= Engine.vRunOff))
+                                           return fail("0 (off) or 10.5 V up to below vRunOff");
+    Engine.lowBatt = v;                   prefs.putFloat("lowBatt", v); return true; }
   if (!strcasecmp(k, "crashCancel"))   { if (v < 10000 || v > 120000) return fail("10000..120000 ms");
     Motion.cancelWindowMs = (uint32_t)v;  prefs.putUInt("crashCancel", Motion.cancelWindowMs); return true; }
 
@@ -172,6 +188,9 @@ bool Config::getValue(const char* k, float& o) const {
   else if (!strcasecmp(k, "tipDeg"))         o = Motion.tipDeg;
   else if (!strcasecmp(k, "crashG"))         o = Motion.crashG;
   else if (!strcasecmp(k, "crashCancel"))    o = Motion.cancelWindowMs;
+  else if (!strcasecmp(k, "boxHold"))        o = Engine.boxHoldMs;
+  else if (!strcasecmp(k, "lowBatt"))        o = Engine.lowBatt;
+  else if (!strcasecmp(k, "lowBattTime"))    o = Engine.lowBattTimeMs;
   else return false;
   return true;
 }

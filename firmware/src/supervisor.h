@@ -39,8 +39,14 @@ public:
   float    vRunOff         = 12.9f;    // V: below = not charging (engine stopped)
   uint32_t runDebounceMs   = 1000;     // ms above vRunOn before RUNNING
   uint32_t stallDebounceMs = 2000;     // ms below vRunOff before RUNNING -> POWERED
-  uint32_t offDelayMs      = 30000;    // ms MASTER held after KEY-OFF before cut+sleep
+  uint32_t offDelayMs      = 30000;    // ms after KEY-OFF: outputs without "hold" go off (ADR-0026)
+  uint32_t boxHoldMs       = 30000;    // ms MASTER (box + direct fused feeds) held after KEY-OFF before
+                                       // cut+sleep (30 s..10 min, ADR-0026); never shorter than offDelay
   uint32_t backstopMs      = 600000;   // ms in POWERED before battery-save cut (10 min; 0 = off)
+  // Battery guard (ADR-0026): engine off (POWERED / OFF_DELAY) and the battery below lowBatt
+  // for lowBattTimeMs -> MASTER off (POWERED -> ARMED, OFF_DELAY -> SLEEP). 0 V = off.
+  float    lowBatt         = 12.0f;
+  uint32_t lowBattTimeMs   = 10000;
   // Charge-health (while RUNNING). Hysteresis deadband + debounce so bus ripple and
   // brief load-switch dips near the threshold don't raise/clear a false warning:
   //   marginal  when vbus <  chargeWarn  sustained chargeDebounceMs
@@ -60,7 +66,15 @@ public:
 
   bool chargeMarginal() const { return marginal_; }   // latched flag for UI/load-shed later
 
+  // True after the battery guard cut the box, until the engine runs again (STATUS flag).
+  bool lowBattCut() const { return lowBattCut_; }
+  // ms since key-off while in OFF_DELAY, else 0 (the load manager's after-key-off timing).
+  uint32_t keyOffMs() const { return state_ == SUP_OFF_DELAY ? millis() - offTimer_ : 0; }
+  // How long OFF_DELAY lasts: the box hold, never shorter than offDelay.
+  uint32_t holdMs() const { return boxHoldMs > offDelayMs ? boxHoldMs : offDelayMs; }
+
 private:
+  bool lowBattGuard(float vbus, SupState cutTo);   // true = cut done (state changed)
   void enter(SupState s);
   void checkChargeHealth(float vbus);
   bool debounceIgn(bool raw);
@@ -78,6 +92,8 @@ private:
   bool     ignPending_  = false;       // raw IGN disagrees with ign_ and is being timed
   uint32_t ignSince_    = 0;           // when the disagreement started
   bool     sleepNoted_  = false;       // "would deep-sleep" already logged this SLEEP visit
+  uint32_t lowSince_    = 0;           // battery-guard debounce timer (0 = not counting)
+  bool     lowBattCut_  = false;       // the guard cut the box (cleared when RUNNING)
 };
 
 extern Supervisor Engine;

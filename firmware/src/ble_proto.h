@@ -30,6 +30,11 @@
 //                        No name = back to the default "Relay <n>". Stored on the ESP.
 //   05 <out 1-4> <icon 0-5>  pick an output's icon: 0 switch, 1 fog lights, 2 heated grips,
 //                        3 heated seat, 4 charger, 5 light bulb. The app draws it.
+//   06 <out 1-4> <runs 0|1> <shed 0|1> <crank 0|1> <keyon 0-2> <after 0|1>
+//                        an output's behaviour (ADR-0026, OutCfgWire below). The ESP still
+//                        validates (an engine-only output can't hold after key-off).
+//
+// OUTPUT CONFIG characteristic (read + notify, 0009): OUT1-OUT4 x 5 bytes, OutCfgWire order.
 // Anything else is rejected and ignored.
 //
 // OUTPUT NAMES characteristic (read + notify): the names of OUT1-OUT4, UTF-8, then the four
@@ -55,6 +60,7 @@ enum StatusFlag : uint8_t {
   F_SIM        = 1 << 4,
   F_TIPPED     = 1 << 5,
   F_MOVED      = 1 << 6,
+  F_LOW_BATT   = 1 << 7,   // the battery guard cut the box (ADR-0026), until the engine runs
 };
 
 struct Status {
@@ -88,7 +94,14 @@ enum Op : uint8_t {
   OP_SET_NAME     = 0x03,
   OP_SET_OUT_NAME = 0x04,
   OP_SET_OUT_ICON = 0x05,
+  OP_SET_OUT_CFG  = 0x06,
 };
+
+// Output behaviour on the wire (ADR-0026), 5 bytes per output, each 0/1 except keyOn 0-2:
+//   [0] runs with engine (1) or key (0)  [1] shed  [2] off while starting
+//   [3] at key-on: 0 off, 1 last, 2 on  [4] after key-off: 0 = 30 s, 1 = hold
+struct OutCfgWire { uint8_t engineOnly = 0, shed = 0, crank = 0, keyOn = 0, hold = 0; };
+constexpr size_t OUT_CFG_BYTES = 5;
 
 constexpr uint8_t ICON_COUNT = 6;   // 0 switch ... 5 light bulb (out_names.h)
 
@@ -111,6 +124,7 @@ struct Command {
   uint8_t output = 0;      // OP_SET_OUTPUT: relay index 1-4
   bool    on     = false;  // OP_SET_OUTPUT
   uint8_t icon   = 0;      // OP_SET_OUT_ICON
+  OutCfgWire cfg;          // OP_SET_OUT_CFG
   char    name[OUT_NAME_MAX_BYTES + 1] = { 0 };   // OP_SET_NAME / OP_SET_OUT_NAME, NUL-terminated
                                               // (OP_SET_OUT_NAME: empty = reset to default)
 };
@@ -127,5 +141,9 @@ constexpr char    NAMES_SEP      = 0x0A;   // newline
 constexpr size_t  NAMES_MAX_LEN  = OUTPUT_COUNT * OUT_NAME_MAX_BYTES + OUTPUT_COUNT + OUTPUT_COUNT;
 size_t encodeNames(const char* const names[OUTPUT_COUNT], const uint8_t icons[OUTPUT_COUNT],
                    uint8_t* buf, size_t cap);
+
+// OUTPUT CONFIG value (characteristic 0009, ADR-0026): OUT1-OUT4 x OUT_CFG_BYTES = 20 bytes.
+constexpr size_t OUT_CFG_LEN = OUTPUT_COUNT * OUT_CFG_BYTES;
+size_t encodeOutCfg(const OutCfgWire cfgs[OUTPUT_COUNT], uint8_t* buf);   // writes OUT_CFG_LEN
 
 }  // namespace bleproto

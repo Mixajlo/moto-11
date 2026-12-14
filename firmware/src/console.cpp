@@ -44,8 +44,8 @@ void printHelp() {
   outln("  sim ign on|off     (bench) fake the ignition input");
   outln("  sim start on|off   (bench) fake the start button (cranking)");
   outln("  sim vbus <volts>   (bench) fake the bus voltage, e.g. sim vbus 13.4");
-  outln("  loads              load policy: wanted vs allowed, shed level, why held off");
-  outln("  loads want <ch> <on|off>  ask for a load like a button would (grip waits for the engine)");
+  outln("  loads              load policy: OUT1-4 wanted vs allowed, shed, why held off, box hold");
+  outln("  loads want <ch> <on|off>  ask for an output like a button would (engine-only ones wait)");
   outln("  sim real | sim     switch to real sensors / back to sim");
   outln("  sensors | sense    raw INA3221 CH1-3 + IGN/START opto pins (sensors probe = re-detect)");
   outln("  i2c                scan the I2C bus");
@@ -68,6 +68,8 @@ void printHelp() {
   outln("  out                outputs OUT1-OUT4: name, relay channel, state");
   outln("  out name <1-4> <text|reset>  name an output (app + console, max 34 bytes) / back to Relay <n>");
   outln("  out icon <1-4> <switch|fog|grips|seat|charger|light>  the output's icon in the app");
+  outln("  out preset <1-4> <heater|light|charger|plain|default>  behaviour preset (ADR-0026)");
+  outln("  out cfg <1-4> [runs engine|key] [shed on|off] [crank on|off] [keyon off|last|on] [after 30s|hold]");
   outln("  help | ?           this list");
   outln("  channels: master  fog  grip  spare  aux  (or out1-out4, or an output's name)");
   outln("(onboard LED: heartbeat when all off, solid ON when any relay is on)");
@@ -202,17 +204,21 @@ void printMotion() {
 void printLoads() {
   outln();
   char l[120];
-  snprintf(l, sizeof(l), "loads: shed level %u (0 none, 1 grip, 2 grip+fog)  crank hold %s",
-           (unsigned)Loads.shedLevel(), Loads.crankHold() ? "ACTIVE" : "no");
+  snprintf(l, sizeof(l), "loads: shed %s  crank hold %s  key %s%s  box hold %lus",
+           Loads.shedLevel() ? "ACTIVE (shed outputs off)" : "no", Loads.crankHold() ? "ACTIVE" : "no",
+           Engine.ignitionOn() ? "on" : "off", Engine.lowBattCut() ? "  BATTERY GUARD cut" : "",
+           (unsigned long)(Engine.holdMs() / 1000));
   outln(l);
-  outln("  load   want  relay  held off because");
-  for (RelayId r : { RELAY_GRIP, RELAY_FOG }) {
+  outln("  out   name                want  relay  held off because");
+  for (uint8_t o = 1; o <= OutputNames::COUNT; o++) {
+    const RelayId r = static_cast<RelayId>(o);
     uint8_t why = Loads.blockedWhy(r);
     char reasons[64] = "";
     if (why & WHY_ENGINE_OFF) strcat(reasons, "engine-not-running ");
     if (why & WHY_CHARGE)     strcat(reasons, "charging-marginal ");
     if (why & WHY_CRANK)      strcat(reasons, "cranking ");
-    snprintf(l, sizeof(l), "  %-5s  %-4s  %-5s  %s", Relays.name(r),
+    if (why & WHY_KEY_OFF)    strcat(reasons, "key-off ");
+    snprintf(l, sizeof(l), "  OUT%u  %-18s  %-4s  %-5s  %s", o, OutNames.get(o),
              Loads.wanted(r) ? "yes" : "no", Relays.isOn(r) ? "ON" : "off",
              why ? reasons : "-");
     outln(l);
@@ -323,14 +329,45 @@ int findChannel(const char* tok) {
 
 void printOutputs() {
   outln();
-  outln("out   name                icon     relay   state");
+  outln("out   name                icon     relay   state | runs    shed  crank  keyon  after key-off");
+  static const char* const KEYON[] = { "off", "last", "on" };
   for (uint8_t o = 1; o <= OutputNames::COUNT; o++) {
     RelayId r = static_cast<RelayId>(o);
-    char l[80];
-    snprintf(l, sizeof(l), "OUT%u  %-18s  %-7s  %-6s  %s", o, OutNames.get(o),
-             OutputNames::iconName(OutNames.icon(o)), Relays.name(r), Relays.isOn(r) ? "ON" : "off");
+    const OutCfg c = OutNames.cfg(o);
+    char l[128];
+    snprintf(l, sizeof(l), "OUT%u  %-18s  %-7s  %-6s  %-5s | %-6s  %-4s  %-5s  %-5s  %s", o, OutNames.get(o),
+             OutputNames::iconName(OutNames.icon(o)), Relays.name(r), Relays.isOn(r) ? "ON" : "off",
+             c.engineOnly ? "engine" : "key", c.shed ? "yes" : "no", c.crank ? "yes" : "no",
+             KEYON[c.keyOn < 3 ? c.keyOn : 0], c.engineOnly ? "off" : (c.hold ? "hold" : "30 s"));
     outln(l);
   }
+}
+
+// out cfg <1-4> [runs engine|key] [shed on|off] [crank on|off] [keyon off|last|on] [after 30s|hold]
+// Only the named settings change; the rest keep their current values.
+void handleOutCfg(int o, char* first) {
+  if (o < 1 || o > OutputNames::COUNT) {
+    outln("out cfg <1-4> [runs engine|key] [shed on|off] [crank on|off] [keyon off|last|on] [after 30s|hold]");
+    return;
+  }
+  OutCfg c = OutNames.cfg(static_cast<uint8_t>(o));
+  for (char* k = first; k; k = strtok(nullptr, " \t")) {
+    char* v = strtok(nullptr, " \t");
+    if (!v) { out("missing value for "); outln(k); return; }
+    auto yes = [&](const char* s) { return !strcasecmp(s, "on") || !strcasecmp(s, "yes") || !strcmp(s, "1"); };
+    if      (!strcasecmp(k, "runs"))  c.engineOnly = !strcasecmp(v, "engine");
+    else if (!strcasecmp(k, "shed"))  c.shed = yes(v);
+    else if (!strcasecmp(k, "crank")) c.crank = yes(v);
+    else if (!strcasecmp(k, "after")) c.hold = !strcasecmp(v, "hold");
+    else if (!strcasecmp(k, "keyon")) {
+      if      (!strcasecmp(v, "off"))  c.keyOn = KEYON_OFF;
+      else if (!strcasecmp(v, "last")) c.keyOn = KEYON_LAST;
+      else if (!strcasecmp(v, "on"))   c.keyOn = KEYON_ON;
+      else { outln("keyon off|last|on"); return; }
+    } else { out("unknown setting: "); outln(k); return; }
+  }
+  const char* err = nullptr;
+  if (!OutNames.setCfg(static_cast<uint8_t>(o), c, &err)) { out("rejected: "); outln(err ? err : "?"); }
 }
 
 void setOne(RelayId id, bool on) {
@@ -508,6 +545,16 @@ void dispatch(char* line) {
       int ic = OutputNames::iconFromName(strtok(nullptr, " \t"));
       if (o < 1 || o > OutputNames::COUNT || ic < 0) outln("out icon <1-4> <switch|fog|grips|seat|charger|light>");
       else OutNames.setIcon(static_cast<uint8_t>(o), static_cast<uint8_t>(ic));
+    } else if (arg && !strcasecmp(arg, "cfg")) {
+      handleOutCfg(arg2 ? atoi(arg2) : 0, strtok(nullptr, " \t"));
+    } else if (arg && !strcasecmp(arg, "preset")) {
+      int o = arg2 ? atoi(arg2) : 0;
+      const char* name = strtok(nullptr, " \t");
+      OutPreset p;
+      if (o < 1 || o > OutputNames::COUNT || !name) outln("out preset <1-4> <heater|light|charger|plain|default>");
+      else if (!strcasecmp(name, "default")) OutNames.resetCfg(static_cast<uint8_t>(o));
+      else if (!LoadManager::presetFromName(name, p)) outln("presets: heater, light, charger, plain, default");
+      else OutNames.setCfg(static_cast<uint8_t>(o), LoadManager::preset(p));
     }
     printOutputs();
   } else if (!strcasecmp(cmd, "i2c")) {
@@ -525,7 +572,7 @@ void dispatch(char* line) {
     if (arg && !strcasecmp(arg, "want") && arg2) {
       int id = findChannel(arg2);
       char* v = strtok(nullptr, " \t");
-      if (id <= RELAY_MASTER || !v) outln("loads want <fog|grip|spare|aux> <on|off>");
+      if (id <= RELAY_MASTER || !v) outln("loads want <out1-4|name> <on|off>");
       else Loads.request(static_cast<RelayId>(id), !strcasecmp(v, "on") || !strcmp(v, "1"));
     }
     printLoads();
