@@ -48,6 +48,18 @@ Build, test and install without opening Android Studio: `.\tools\build-app.ps1 -
 > **SMS**, because Play restricts apps that send SMS on their own (emergency exception or an
 > internet alert service instead).
 
+## Sideloaded on a real screen: the media-route prototype (debug only)
+
+Android Auto hides a sideloaded **template** (IOT) app on a real head unit: it asks the Play
+Store app, which answers "app owners empty" (proven 2026-12-15/17, also offline and with a faked
+installer). It still lists sideloaded **media** apps when Android Auto's developer setting
+**Unknown sources** is on. So debug builds add `car/MotoMediaService.kt` (`src/debug/`): the bike
+status as a media browse list, root → "moto11" tab → one folder row per output ("Relay 1 · ON",
+same ring / dashed ring / slash icons), alert and battery rows. Opening an output's folder sends
+the toggle (a folder, not a playable item, so music keeps playing); a burst of folder loads is
+treated as a host preload and toggles nothing; every load is logged with tag `MotoMedia`.
+Proven on the Venbas 2026-12-17. Release (Play) builds don't contain it.
+
 ## Release build (Play)
 
 - Targets **Android 16 (API 36)**, as Play requires for new apps and updates since 2026-08-31

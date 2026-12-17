@@ -58,6 +58,8 @@ android {
 dependencies {
     // Android for Cars App Library: the templates Android Auto draws on the Venbas screen.
     implementation("androidx.car.app:app:1.7.0")
+    // Debug-only prototype (src/debug): the bike status as an Android Auto media app.
+    debugImplementation("androidx.media:media:1.7.0")
 
     // Phone/tablet screens: Jetpack Compose + Material 3 (one app, layout by screen width).
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
