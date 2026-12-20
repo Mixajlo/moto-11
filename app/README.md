@@ -62,6 +62,8 @@ Proven on the Venbas 2026-12-17. Release (Play) builds don't contain it.
 
 ## Release build (Play)
 
+Step-by-step Play Console guide, form answers and the Android Auto category check: [`PLAY.md`](PLAY.md).
+
 - Targets **Android 16 (API 36)**, as Play requires for new apps and updates since 2026-08-31
   (AGP 8.10, Gradle 8.11.1). Bump `versionCode` in `mobile/build.gradle.kts` for every upload.
 - **Upload key, once:** `.\tools\build-app.ps1 -NewKey` → `~\.moto11\upload-key.jks` (outside
@@ -128,5 +130,5 @@ versions of AGP/Kotlin/the library: accept them if the build stays green.
 ## Next steps
 1. Crash countdown as an Android Auto heads-up alert with a **Cancel** action.
 2. Output names from the ESP once ADR-0021's per-output config exists (today OUT1 = fog, OUT2 = grips).
-3. Google Play internal testing, so it shows on the Venbas.
+3. Google Play internal testing, so it shows on the Venbas ([`PLAY.md`](PLAY.md)).
 4. The `Dashboard mode` setting (TABLET / PROJECTED) and the full tablet UI (ADR-0023).
